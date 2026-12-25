@@ -10,3 +10,21 @@ harness *args:
 # Run the reader with no hardware: a phone inside the program answers it.
 simulate:
     @nix run .#lab-harness -- --simulate
+
+# The firmware's build tool, kept to this repo: its SDK and compiler land in `.tmp/ufbt`.
+ufbt := 'nix develop .#flipper --command env UFBT_HOME="$PWD/.tmp/ufbt" ufbt'
+
+# The firmware whose SDK the bridge app is built against.
+firmware := 'https://up.unleashedflip.com/directory.json'
+
+# Fetch the firmware's SDK and cross-compiler. Needs the network; neither comes from Nix.
+sdk:
+    @{{ ufbt }} update --index-url={{ firmware }}
+
+# Build the radio bridge app into `flipper/lab_bridge/dist`.
+bridge: sdk
+    @cd flipper/lab_bridge && {{ ufbt }}
+
+# Build the bridge app, then install and start it on the device plugged into this machine.
+bridge-install: sdk
+    @cd flipper/lab_bridge && {{ ufbt }} launch

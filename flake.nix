@@ -98,6 +98,8 @@
               ./Cargo.lock
               ./app.toml
               ./crates
+              # A test holds the bridge app's copy of the protocol's identifiers to the original.
+              ./flipper/lab_bridge/lab_ids.h
             ];
           };
           # Every crate in `Cargo.lock`, fetched by Nix. crane links each crate into place;
@@ -331,6 +333,56 @@
             ''
           );
 
+          # The firmware maker's tool for building one app against a firmware's SDK. The tool is
+          # pinned here; the SDK and the cross-compiler it then downloads are not Nix's, and are
+          # built for an ordinary Linux or macOS: see the README.
+          pythonWheel =
+            {
+              pname,
+              version,
+              hash,
+              dependencies ? [ ],
+            }:
+            pkgs.python3Packages.buildPythonPackage {
+              inherit pname version dependencies;
+              format = "wheel";
+              src = pkgs.fetchPypi {
+                inherit pname version hash;
+                format = "wheel";
+                dist = "py3";
+                python = "py3";
+              };
+            };
+          mslex = pythonWheel {
+            pname = "mslex";
+            version = "1.3.0";
+            hash = "sha256-xwdLNHIBs0ZvwHfFaS+86bX2KmOlH1N6U/u9Au/y7qQ=";
+          };
+          oslex = pythonWheel {
+            pname = "oslex";
+            version = "2.0.0";
+            hash = "sha256-8cKUQHKq/LBrbuimwBjZ67in9D188LZjC09de+RfauQ=";
+            dependencies = [ mslex ];
+          };
+          ufbt = pkgs.python3Packages.buildPythonApplication {
+            pname = "ufbt";
+            version = "0.2.6";
+            pyproject = true;
+            src = pkgs.fetchPypi {
+              pname = "ufbt";
+              version = "0.2.6";
+              hash = "sha256-TxqFiFhZjtLiW7q2ni6mBLwAdYw7Ho7PiXophmFXNjs=";
+            };
+            build-system = [
+              pkgs.python3Packages.setuptools
+              pkgs.python3Packages.setuptools-git-versioning
+            ];
+            # It asks for an older versioning helper than nixpkgs has; the newer one reads the same file.
+            pythonRelaxDeps = true;
+            dependencies = [ oslex ];
+            meta.mainProgram = "ufbt";
+          };
+
           # GitHub's own tool for attaching a report to a pull request; CI posts the recorded walk with it.
           ghPrArtifact = pkgs.buildGoModule {
             pname = "gh-pr-artifact";
@@ -377,6 +429,8 @@
                 "gradle.properties"
                 # Apple's property list, which Xcode reads as it is.
                 "*.entitlements"
+                # The bridge app's manifest, in the firmware build tool's own Python dialect.
+                "*.fam"
               ];
               # nixpkgs' rustfmt would drag in a second toolchain beside the pinned one.
               rust = {
@@ -388,6 +442,19 @@
               ignoreFile.patterns = [ "**/.gitignore" ];
               # nix-tools has no Kotlin or Swift entry.
               extraFormatters = {
+                # The radio bridge app's C.
+                c = {
+                  command = lib.getExe' pkgs.clang-tools "clang-format";
+                  options = [
+                    "-i"
+                    "--style={BasedOnStyle: LLVM, IndentWidth: 4, ColumnLimit: 100}"
+                  ];
+                  includes = [
+                    "*.c"
+                    "*.h"
+                  ];
+                  cacheInputs = [ ];
+                };
                 kotlin = {
                   command = lib.getExe toolPkgs.ktfmt;
                   options = [ "--kotlinlang-style" ];
@@ -500,6 +567,7 @@
                     ".editorconfig"
                     "gradle.properties"
                     "*.entitlements"
+                    "*.fam"
                   ];
                   reason = "No formatter or linter here reads these formats";
                 }
@@ -514,6 +582,14 @@
                   ];
                   stages = [ "lint" ];
                   reason = "Formatted; no linter is configured, and the tool that reads each one parses it";
+                }
+                {
+                  includes = [
+                    "*.c"
+                    "*.h"
+                  ];
+                  stages = [ "lint" ];
+                  reason = "Formatted; the firmware's own build compiles them with its warnings as errors";
                 }
               ];
             };
@@ -603,6 +679,13 @@
             };
             ios-ui = shellFor { ui = true; };
             android-lock = shellFor { lock = true; };
+            # For building the radio bridge app: `just lab bridge`.
+            flipper = pkgs.mkShell {
+              packages = [
+                pkgs.just
+                ufbt
+              ];
+            };
           };
         }
       );

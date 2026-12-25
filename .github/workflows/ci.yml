@@ -42,6 +42,23 @@ jobs:
       - run: nix develop --command just dev bindings
       # The iOS half of the core needs nothing of Apple's, so it is built here as well as on the Mac.
       - run: nix develop --command just ios inputs
+  bridge:
+    # The wireless lab's radio bridge, an app for the device that has the radios.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # The reader, against a phone inside the program: no radio, but every step of both exchanges.
+      - run: nix build .#lab-harness
+      - run: nix develop .#flipper --command just lab bridge
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lab-bridge
+          path: flipper/lab_bridge/dist/*.fap
+          if-no-files-found: error
   android:
     runs-on: ubuntu-latest
     # The recorded walk is posted to the pull request, and its video is uploaded to the repository.

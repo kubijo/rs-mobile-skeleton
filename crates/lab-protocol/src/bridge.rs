@@ -195,6 +195,75 @@ mod tests {
         }
     }
 
+    /// The bridge app is C, built outside this workspace, so it keeps its own copy of the
+    /// identifiers and tags. This is what stops the copy drifting.
+    #[test]
+    fn the_bridge_apps_header_agrees() {
+        let header = include_str!("../../../flipper/lab_bridge/lab_ids.h").replace("\\\n", " ");
+        let defined = |name: &str| -> String {
+            header
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("#define {name} ")))
+                .unwrap_or_else(|| panic!("the header does not define {name}"))
+                .trim()
+                .to_owned()
+        };
+        let number = |name: &str| -> u8 {
+            let text = defined(name);
+            match text.strip_prefix("0x") {
+                Some(hex) => u8::from_str_radix(hex, 16),
+                None => text.parse(),
+            }
+            .unwrap_or_else(|_| panic!("{name} is not a byte: {text}"))
+        };
+        // The radio stack reads a 128-bit identifier backwards.
+        let reversed = |uuid: &str| -> String {
+            let digits: Vec<char> = uuid.chars().filter(|c| *c != '-').collect();
+            let bytes: Vec<String> = digits
+                .chunks(2)
+                .rev()
+                .map(|pair| format!("0x{}{}", pair[0], pair[1]))
+                .collect();
+            format!("{{{}}}", bytes.join(", "))
+        };
+
+        for (name, uuid) in [
+            ("LAB_SERVICE_UUID", crate::ble::SERVICE),
+            ("LAB_CHALLENGE_UUID", crate::ble::CHALLENGE),
+            ("LAB_RESPONSE_UUID", crate::ble::RESPONSE),
+            ("LAB_VERDICT_UUID", crate::ble::VERDICT),
+        ] {
+            assert_eq!(defined(name), reversed(uuid), "{name}");
+        }
+        for (name, value) in [
+            ("LAB_FRAMING_VERSION", VERSION),
+            ("LAB_TO_HELLO", HELLO),
+            ("LAB_TO_BLE_ADVERTISE", BLE_ADVERTISE),
+            ("LAB_TO_BLE_CHALLENGE", BLE_CHALLENGE),
+            ("LAB_TO_BLE_VERDICT", BLE_VERDICT),
+            ("LAB_TO_BLE_DISCONNECT", BLE_DISCONNECT),
+            ("LAB_TO_NFC_POLL", NFC_POLL),
+            ("LAB_TO_NFC_EXCHANGE", NFC_EXCHANGE),
+            ("LAB_FROM_HELLO", HELLO),
+            ("LAB_FROM_BLE_CONNECTED", BLE_CONNECTED),
+            ("LAB_FROM_BLE_SUBSCRIBED", BLE_SUBSCRIBED),
+            ("LAB_FROM_BLE_RESPONSE", BLE_RESPONSE),
+            ("LAB_FROM_BLE_DISCONNECTED", BLE_DISCONNECTED),
+            ("LAB_FROM_NFC_CARD_FOUND", NFC_CARD_FOUND),
+            ("LAB_FROM_NFC_ANSWER", NFC_ANSWER),
+            ("LAB_FROM_NFC_CARD_LOST", NFC_CARD_LOST),
+            ("LAB_FROM_TOUCHED", TOUCHED),
+            ("LAB_FROM_FAILED", FAILED),
+        ] {
+            assert_eq!(number(name), value, "{name}");
+        }
+        assert_eq!(
+            usize::from(number("LAB_CHALLENGE_LEN")),
+            crate::CHALLENGE_LEN
+        );
+        assert_eq!(usize::from(number("LAB_RESPONSE_LEN")), crate::RESPONSE_LEN);
+    }
+
     #[test]
     fn what_is_not_a_frame_is_unreadable() {
         assert_eq!(ToBridge::decode(&[]), Err(Unreadable));
