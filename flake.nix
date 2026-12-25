@@ -96,7 +96,7 @@
               }
               // lib.optionalAttrs hasSwiftFormat {
                 swift = {
-                  command = lib.getExe toolPkgs.swiftformat;
+                  command = lib.getExe' toolPkgs.swiftformat "swiftformat";
                   includes = [ "*.swift" ];
                   cacheInputs = [ ];
                 };
