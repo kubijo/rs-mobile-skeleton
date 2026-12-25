@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/app-config", "crates/core", "crates/lab-protocol", "crates/uniffi-bindgen"]
+members = ["crates/app-config", "crates/core", "crates/lab-harness", "crates/lab-protocol", "crates/uniffi-bindgen"]
 
 [workspace.package]
 # The app's version lives in `app.toml`; these crates are never published, so theirs stays at zero.

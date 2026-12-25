@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
@@ -26,8 +25,8 @@ private const val RSSI_EVERY_MS = 1000L
 /**
  * The phone's Bluetooth side: it scans for readers and connects to them, as the core asks.
  *
- * Every report reaches [report] on the main thread, whatever thread Android called back on.
- * Callers hold the permissions [permissions] lists before calling anything but [radio].
+ * Every report reaches [report] on the main thread, whatever thread Android called back on. Callers
+ * hold the permissions [permissions] lists before calling anything but [radio].
  */
 @SuppressLint("MissingPermission")
 class BleCentral(
@@ -70,8 +69,9 @@ class BleCentral(
     fun radio(): Radio =
         when {
             adapter == null -> Radio.UNSUPPORTED
-            permissions().any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ->
-                Radio.UNAUTHORIZED
+            permissions().any {
+                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+            } -> Radio.UNAUTHORIZED
             adapter.isEnabled -> Radio.ON
             else -> Radio.OFF
         }
@@ -148,4 +148,3 @@ private fun LabEvent.reader(): String? =
         is LabEvent.ConnectFailed -> reader
         else -> null
     }
-

@@ -206,6 +206,17 @@
             ${labIdentifiersTool}/bin/lab-identifiers > $out
           '';
 
+          # The wireless lab's reader, for a terminal: `just lab harness`.
+          labHarness = craneLib.buildPackage (
+            hostArgs
+            // {
+              pname = "lab-harness";
+              cargoArtifacts = hostDeps;
+              cargoExtraArgs = "--locked --package lab-harness";
+              meta.mainProgram = "lab-harness";
+            }
+          );
+
           # The Swift and Kotlin bindings, generated from the core's own library.
           bindings = craneLib.mkCargoDerivation (
             hostArgs
@@ -578,6 +589,7 @@
           packages = {
             inherit bindings;
             config = appConfig;
+            lab-harness = labHarness;
             ios-inputs = iosInputs;
             gh-pr-artifact = ghPrArtifact;
           }

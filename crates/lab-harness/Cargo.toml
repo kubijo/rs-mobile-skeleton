@@ -1,0 +1,22 @@
+[package]
+name = "lab-harness"
+description = "The wireless lab's reader: a terminal program that drives a radio bridge as the other side of the phone's exchanges."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+crossterm = "0.29"
+# Talks to the bridge over USB, in the device's own remote-control protocol.
+flipper-rpc = { version = "0.9.5", default-features = false, features = ["proto"] }
+getrandom = "0.3"
+prost = "0.14"
+lab-protocol = { path = "../lab-protocol" }
+ratatui = "0.30"
+# Without its default features it needs no system library, which keeps the Nix build plain.
+serialport = { version = "4", default-features = false }
+
+[lints]
+workspace = true

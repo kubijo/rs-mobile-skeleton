@@ -26,8 +26,8 @@ import uniffi.skeleton_core.labIdentifiers
 /**
  * Where the lab's one core object lives.
  *
- * Android starts [CardService] on its own when an NFC reader selects the lab's application,
- * with or without the lab's screen, so the object both of them use cannot belong to either.
+ * Android starts [CardService] on its own when an NFC reader selects the lab's application, with or
+ * without the lab's screen, so the object both of them use cannot belong to either.
  */
 object LabHub {
     val lab = Lab()
@@ -84,7 +84,10 @@ class LabModel(application: Application) : AndroidViewModel(application) {
         refreshRadios()
     }
 
-    /** Tells the core what the radios can do now: after a permission answer, or a return to the screen. */
+    /**
+     * Tells the core what the radios can do now: after a permission answer, or a return to the
+     * screen.
+     */
     fun refreshRadios() {
         send(LabEvent.BluetoothChanged(central.radio()))
         send(LabEvent.NfcChanged(nfc()))

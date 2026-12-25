@@ -11,15 +11,17 @@ import java.util.UUID
 import uniffi.skeleton_core.LabEvent
 import uniffi.skeleton_core.LabIdentifiers
 
-/** The descriptor every notifying characteristic has, by which a client switches notifications on. */
+/**
+ * The descriptor every notifying characteristic has, by which a client switches notifications on.
+ */
 private val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
 /**
  * One connection to one reader.
  *
  * Once connected it finds the lab's service and asks to be notified of verdicts, then of
- * challenges: in that order, because a reader may challenge the moment it is asked for them.
- * Only then does it report the reader as connected.
+ * challenges: in that order, because a reader may challenge the moment it is asked for them. Only
+ * then does it report the reader as connected.
  */
 @SuppressLint("MissingPermission")
 internal class GattLink(
@@ -111,7 +113,8 @@ internal class GattLink(
         characteristic: BluetoothGattCharacteristic,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            @Suppress("DEPRECATION") notified(characteristic.uuid, characteristic.value ?: byteArrayOf())
+            @Suppress("DEPRECATION")
+            notified(characteristic.uuid, characteristic.value ?: byteArrayOf())
         }
     }
 
@@ -139,12 +142,17 @@ internal class GattLink(
     private fun subscribe(gatt: BluetoothGatt, characteristic: UUID): Boolean {
         val target = gatt.getService(service)?.getCharacteristic(characteristic)
         val descriptor = target?.getDescriptor(CLIENT_CONFIGURATION)
-        if (target == null || descriptor == null || !gatt.setCharacteristicNotification(target, true)) {
+        if (
+            target == null ||
+                descriptor == null ||
+                !gatt.setCharacteristicNotification(target, true)
+        ) {
             return false
         }
         val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeDescriptor(descriptor, enable) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+            gatt.writeDescriptor(descriptor, enable) ==
+                android.bluetooth.BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
             descriptor.value = enable

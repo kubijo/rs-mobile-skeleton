@@ -37,7 +37,8 @@ class Motion(context: Context, private val report: (Float, Float) -> Unit) : Sen
         val (x, y, z) = event.values
         val magnitude = sqrt(x * x + y * y + z * z)
         when (event.sensor.type) {
-            Sensor.TYPE_LINEAR_ACCELERATION -> acceleration = magnitude / SensorManager.GRAVITY_EARTH
+            Sensor.TYPE_LINEAR_ACCELERATION ->
+                acceleration = magnitude / SensorManager.GRAVITY_EARTH
             Sensor.TYPE_GYROSCOPE -> rotation = magnitude
         }
         val now = SystemClock.elapsedRealtime()
