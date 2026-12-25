@@ -31,8 +31,10 @@ It is an example to structure a real app on, not something to publish. Its ident
   asks for one and waits to be told it fired.
 - **`crates/app-config`** parses and validates `app.toml`, and prints it in the form each platform's build reads.
 - **`crates/uniffi-bindgen`** generates the Swift and Kotlin bindings at the same UniFFI version the core is built with.
-- **`android/`** is a Gradle project. Gradle itself builds the Rust core for each Android CPU and generates the Kotlin
-  bindings, so one command builds everything.
+- **The flake** builds the Rust core for each platform and generates its bindings, as Nix derivations made with
+  [crane](https://crane.dev): `android-core` and `ios-core`. A change to the core recompiles the core; its dependencies
+  are a derivation of their own and stay cached.
+- **`android/`** is a Gradle project around that core. `just android build` has Nix build the core, then runs Gradle.
 - **`ios/`** holds `project.yml` and the Swift sources. [XcodeGen](https://github.com/yonaskolb/XcodeGen) generates the
   Xcode project from them, and it is never committed. A setting changed in Xcode's own UI is lost at the next
   generation, so it belongs in `project.yml`.
@@ -80,7 +82,9 @@ Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and `android/gradle.
 - the Rust toolchain and its phone targets;
 - the Android SDK, NDK, build tools, emulator and system image;
 - every Gradle plugin and library. Gradle runs offline against a repository Nix builds from `android/gradle.lock`, so it
-  cannot fetch anything the lock does not name.
+  cannot fetch anything the lock does not name;
+- every crate the shipped core is built from. Nix fetches them from `Cargo.lock` and builds the core in its sandbox, for
+  Android and for iOS alike: the iOS static libraries need nothing of Apple's and build on Linux too.
 
 Best effort, because Apple distributes none of it in a form Nix may fetch:
 
@@ -96,8 +100,10 @@ Two iOS builds from the same commit are therefore only as alike as the two Macs'
 with the Nix shell's environment stripped (`env -i`), so nothing from Nix leaks into them, and nothing of theirs is
 described by Nix.
 
-Two smaller gaps that are not Apple's doing: Cargo fetches crates itself, by the hashes in `Cargo.lock`, rather than
-through Nix; and the builds run in a dev shell, not in the Nix sandbox, so a build script could still read the host.
+Two smaller gaps that are not Apple's doing. Gradle, and the packing of the iOS framework, run in the dev shell rather
+than in the Nix sandbox: their inputs are pinned, but nothing stops them reading the host. And the commands for working
+on the core (`just dev test`, `just dev clippy`, `just dev config`) call Cargo in the shell, where it fetches crates
+itself, by the hashes in `Cargo.lock`. What ships in the apps does not come from those.
 
 ## Licence
 

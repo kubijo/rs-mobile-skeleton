@@ -22,4 +22,7 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
 - `just android ui` and `just ios ui`: one Maestro flow that walks the app on a headless emulator or simulator and
   records a video. CI runs both and uploads the recordings.
 - `android/gradle.lock`: every Gradle plugin and library, fetched by Nix. Gradle runs offline against it.
+- The Rust core for both platforms and its bindings as Nix derivations built with crane, in the sandbox, from crates Nix
+  fetches. Gradle and Xcode consume them instead of calling Cargo.
+- CI posts each recorded walk to the pull request's Artifacts tab.
 - `ios.xcode` in `app.toml`: the iOS build stops on any other Xcode, since Nix cannot provide one.
