@@ -11,8 +11,11 @@ harness *args:
 simulate:
     @nix run .#lab-harness -- --simulate
 
+# The repo's root, which recipes that change directory still need.
+root := `pwd`
+
 # The firmware's build tool, kept to this repo: its SDK and compiler land in `.tmp/ufbt`.
-ufbt := 'nix develop .#flipper --command env UFBT_HOME="$PWD/.tmp/ufbt" ufbt'
+ufbt := 'nix develop ' + quote(root) + '#flipper --command env UFBT_HOME=' + quote(root / '.tmp/ufbt') + ' ufbt'
 
 # The firmware whose SDK the bridge app is built against.
 firmware := 'https://up.unleashedflip.com/directory.json'

@@ -1,7 +1,7 @@
 #include "lab_profile.h"
 #include "lab_ids.h"
+#include "lab_stack.h"
 
-#include <ble/ble.h>
 #include <furi.h>
 #include <furi_ble/event_dispatcher.h>
 #include <furi_ble/gatt.h>
@@ -23,33 +23,33 @@ static const BleGattCharacteristicParams lab_chars[LabCharCount] = {
          .data_prop_type = FlipperGattCharacteristicDataFixed,
          .data.fixed.length = LAB_CHALLENGE_LEN,
          .uuid.Char_UUID_128 = LAB_CHALLENGE_UUID,
-         .uuid_type = UUID_TYPE_128,
-         .char_properties = CHAR_PROP_READ | CHAR_PROP_NOTIFY,
-         .security_permissions = ATTR_PERMISSION_NONE,
+         .uuid_type = LAB_UUID_TYPE_128,
+         .char_properties = LAB_CHAR_PROP_READ | LAB_CHAR_PROP_NOTIFY,
+         .security_permissions = LAB_ATTR_PERMISSION_NONE,
          /* The stack reports the phone switching notifications on, which is a write to the
           * descriptor that follows the value. */
-         .gatt_evt_mask = GATT_NOTIFY_ATTRIBUTE_WRITE,
-         .is_variable = CHAR_VALUE_LEN_CONSTANT},
+         .gatt_evt_mask = LAB_GATT_NOTIFY_ATTRIBUTE_WRITE,
+         .is_variable = LAB_CHAR_VALUE_LEN_CONSTANT},
     [LabCharResponse] =
         {.name = "Response",
          .data_prop_type = FlipperGattCharacteristicDataFixed,
          .data.fixed.length = LAB_RESPONSE_LEN,
          .uuid.Char_UUID_128 = LAB_RESPONSE_UUID,
-         .uuid_type = UUID_TYPE_128,
-         .char_properties = CHAR_PROP_WRITE | CHAR_PROP_WRITE_WITHOUT_RESP,
-         .security_permissions = ATTR_PERMISSION_NONE,
-         .gatt_evt_mask = GATT_NOTIFY_ATTRIBUTE_WRITE,
-         .is_variable = CHAR_VALUE_LEN_VARIABLE},
+         .uuid_type = LAB_UUID_TYPE_128,
+         .char_properties = LAB_CHAR_PROP_WRITE | LAB_CHAR_PROP_WRITE_WITHOUT_RESP,
+         .security_permissions = LAB_ATTR_PERMISSION_NONE,
+         .gatt_evt_mask = LAB_GATT_NOTIFY_ATTRIBUTE_WRITE,
+         .is_variable = LAB_CHAR_VALUE_LEN_VARIABLE},
     [LabCharVerdict] =
         {.name = "Verdict",
          .data_prop_type = FlipperGattCharacteristicDataFixed,
          .data.fixed.length = 1,
          .uuid.Char_UUID_128 = LAB_VERDICT_UUID,
-         .uuid_type = UUID_TYPE_128,
-         .char_properties = CHAR_PROP_READ | CHAR_PROP_NOTIFY,
-         .security_permissions = ATTR_PERMISSION_NONE,
-         .gatt_evt_mask = GATT_DONT_NOTIFY_EVENTS,
-         .is_variable = CHAR_VALUE_LEN_CONSTANT},
+         .uuid_type = LAB_UUID_TYPE_128,
+         .char_properties = LAB_CHAR_PROP_READ | LAB_CHAR_PROP_NOTIFY,
+         .security_permissions = LAB_ATTR_PERMISSION_NONE,
+         .gatt_evt_mask = LAB_GATT_DONT_NOTIFY_EVENTS,
+         .is_variable = LAB_CHAR_VALUE_LEN_CONSTANT},
 };
 
 typedef struct {
@@ -70,29 +70,24 @@ _Static_assert(offsetof(LabProfile, base) == 0, "Wrong layout");
 
 static BleEventAckStatus lab_profile_on_event(void* event, void* context) {
     LabProfile* lab = context;
-    hci_event_pckt* packet = (hci_event_pckt*)(((hci_uart_pckt*)event)->data);
-    if(packet->evt != HCI_VENDOR_SPECIFIC_DEBUG_EVT_CODE) return BleEventNotAck;
+    LabHciEvent* packet = (LabHciEvent*)(((LabHciPacket*)event)->data);
+    if(packet->code != LAB_HCI_VENDOR_EVENT) return BleEventNotAck;
 
-    evt_blecore_aci* core = (evt_blecore_aci*)packet->data;
-    if(core->ecode != ACI_GATT_ATTRIBUTE_MODIFIED_VSEVT_CODE) return BleEventNotAck;
+    LabVendorEvent* vendor = (LabVendorEvent*)packet->data;
+    if(vendor->code != LAB_GATT_ATTRIBUTE_MODIFIED) return BleEventNotAck;
 
-    aci_gatt_attribute_modified_event_rp0* modified =
-        (aci_gatt_attribute_modified_event_rp0*)core->data;
-    if(modified->Attr_Handle == DESCRIPTOR_OF(lab->chars[LabCharChallenge])) {
+    LabAttributeModified* modified = (LabAttributeModified*)vendor->data;
+    if(modified->attribute == DESCRIPTOR_OF(lab->chars[LabCharChallenge])) {
         /* Two bytes; the low bit of the first says notifications are on. */
-        bool on = modified->Attr_Data_Length > 0 && (modified->Attr_Data[0] & 0x01);
+        bool on = modified->length > 0 && (modified->data[0] & 0x01);
         if(on && lab->callback) {
             lab->callback(LabProfileEventSubscribed, NULL, 0, lab->context);
         }
         return BleEventAckFlowEnable;
     }
-    if(modified->Attr_Handle == VALUE_OF(lab->chars[LabCharResponse])) {
+    if(modified->attribute == VALUE_OF(lab->chars[LabCharResponse])) {
         if(lab->callback) {
-            lab->callback(
-                LabProfileEventResponse,
-                modified->Attr_Data,
-                modified->Attr_Data_Length,
-                lab->context);
+            lab->callback(LabProfileEventResponse, modified->data, modified->length, lab->context);
         }
         return BleEventAckFlowEnable;
     }
@@ -109,7 +104,7 @@ static FuriHalBleProfileBase* lab_profile_start(FuriHalBleProfileParams params) 
     /* One attribute for the service, two for each characteristic's declaration and value, and
      * one for the descriptor of each of the two that notify. */
     furi_check(
-        ble_gatt_service_add(UUID_TYPE_128, &lab_service_uuid, PRIMARY_SERVICE, 9, &lab->service));
+        ble_gatt_service_add(LAB_UUID_TYPE_128, &lab_service_uuid, LAB_PRIMARY_SERVICE, 9, &lab->service));
     for(size_t i = 0; i < LabCharCount; i++) {
         ble_gatt_characteristic_init(lab->service, &lab_chars[i], &lab->chars[i]);
     }
@@ -134,7 +129,7 @@ static void lab_profile_get_config(GapConfig* config, FuriHalBleProfileParams pa
 
     static const uint8_t service[] = LAB_SERVICE_UUID;
     memset(config, 0, sizeof(GapConfig));
-    config->adv_service.UUID_Type = UUID_TYPE_128;
+    config->adv_service.UUID_Type = LAB_UUID_TYPE_128;
     memcpy(config->adv_service.Service_UUID_128, service, sizeof(service));
     config->bonding_mode = false;
     config->pairing_method = GapPairingNone;

@@ -203,7 +203,7 @@ static NfcCommand on_card(NfcGenericEvent event, void* context) {
     return next;
 }
 
-static void nfc_start(App* app) {
+static void card_poll_start(App* app) {
     if(app->poller) return;
     furi_message_queue_reset(app->commands);
     app->card_reported = false;
@@ -212,7 +212,7 @@ static void nfc_start(App* app) {
     show(app, app->line_nfc, "NFC: polling");
 }
 
-static void nfc_stop(App* app) {
+static void card_poll_stop(App* app) {
     if(!app->poller) return;
     nfc_poller_stop(app->poller);
     nfc_poller_free(app->poller);
@@ -256,9 +256,9 @@ static void on_frame(App* app, const uint8_t* frame, size_t size) {
         break;
     case LAB_TO_NFC_POLL:
         if(length == 1 && payload[0]) {
-            nfc_start(app);
+            card_poll_start(app);
         } else {
-            nfc_stop(app);
+            card_poll_stop(app);
         }
         break;
     case LAB_TO_NFC_EXCHANGE: {
@@ -392,7 +392,7 @@ int32_t lab_bridge_app(void* arguments) {
         }
     }
 
-    nfc_stop(app);
+    card_poll_stop(app);
     bluetooth_stop(app);
     if(app->rpc) {
         rpc_system_app_set_callback(app->rpc, NULL, NULL);
