@@ -22,6 +22,11 @@ if [ -z "$home" ]; then
     exit 1
 fi
 
+# gradle2nix starts Gradle on the Java it runs on itself for its first question, whatever
+# `--gradle-jdk` says, and Gradle 8 cannot compile build scripts on the shell's newer one.
+export JAVA_HOME="$GRADLE_JDK"
+export PATH="$GRADLE_JDK/bin:$PATH"
+
 gradle2nix \
     --gradle-home "$home" \
     --gradle-jdk "$GRADLE_JDK" \

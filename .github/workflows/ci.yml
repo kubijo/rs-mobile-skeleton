@@ -49,9 +49,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix flake lock
-      - run: cat flake.lock
-      - run: git add flake.lock
       - run: nix develop --command just android lock
       - run: gzip -9c android/gradle.lock | base64 -w 100
   android:
