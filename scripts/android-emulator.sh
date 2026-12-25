@@ -27,7 +27,7 @@ fi
 nohup "$ANDROID_HOME/emulator/emulator" -avd "$name" \
     -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect \
-    > "$state/emulator.log" 2>&1 &
+    >"$state/emulator.log" 2>&1 &
 
 adb wait-for-device
 
