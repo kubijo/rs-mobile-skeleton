@@ -113,17 +113,21 @@
                 ]
                 ++ lib.optionals hasAndroid [
                   pkgs.cargo-ndk
-                  # Gradle 8 cannot compile its build scripts on nixpkgs' default Java.
-                  (pkgs.gradle_8.override { java = pkgs.jdk21; })
+                  pkgs.gradle_8
                 ];
             }
             // lib.optionalAttrs hasAndroid {
               ANDROID_HOME = androidSdk;
               # cargo-ndk finds the cross-compilers here.
               ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
-              # The SDK is read-only and complete: the build must take aapt2 from it
-              # rather than download another.
-              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/build-tools/${app.android.build_tools}/aapt2";
+              GRADLE_OPTS = lib.concatStringsSep " " [
+                # nixpkgs starts Gradle 8 on a Java newer than it can compile build scripts on;
+                # this is the Java the build itself then runs on.
+                "-Dorg.gradle.java.home=${pkgs.jdk21}"
+                # The SDK is read-only and complete: the build must take aapt2 from it
+                # rather than download another.
+                "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/build-tools/${app.android.build_tools}/aapt2"
+              ];
             }
           );
         }
