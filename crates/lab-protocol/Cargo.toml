@@ -1,0 +1,15 @@
+[package]
+name = "lab-protocol"
+description = "The wireless lab's protocol: what a phone and a reader say to each other over Bluetooth and NFC."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hmac = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

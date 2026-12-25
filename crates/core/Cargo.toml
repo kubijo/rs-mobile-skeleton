@@ -12,6 +12,7 @@ repository.workspace = true
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
+lab-protocol = { path = "../lab-protocol" }
 uniffi = { workspace = true }
 
 [build-dependencies]

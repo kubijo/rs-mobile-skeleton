@@ -4,10 +4,14 @@
 //! [`ViewState`] it gets back and performs the [`Effect`]s. The core itself does no I/O, which is
 //! what lets the whole of it be tested on a development machine with `cargo test`.
 
+mod lab;
 mod machine;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+pub use lab::{
+    LabEffect, LabEvent, LabMachine, LabStep, LabView, Link, Radio, ReaderView, Trend, Trigger,
+};
 pub use machine::{Effect, Event, LockState, Machine, RELOCK_AFTER, Step, TimerId, ViewState};
 
 uniffi::setup_scaffolding!();
@@ -72,6 +76,63 @@ impl Core {
     /// is released, so a poisoned lock still guards a consistent value.
     fn machine(&self) -> MutexGuard<'_, Machine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The wireless lab's own object, held by the lab screen. Safe to call from any thread:
+/// radio callbacks arrive on whichever one the platform likes.
+#[derive(Debug, Default, uniffi::Object)]
+pub struct Lab {
+    machine: Mutex<LabMachine>,
+}
+
+#[uniffi::export]
+impl Lab {
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// What to show right now.
+    #[must_use]
+    pub fn view(&self) -> LabView {
+        self.machine().view()
+    }
+
+    /// Applies `event`. The shell draws the returned view and performs the returned effects.
+    pub fn handle(&self, event: LabEvent) -> LabStep {
+        self.machine().handle(event)
+    }
+}
+
+impl Lab {
+    fn machine(&self) -> MutexGuard<'_, LabMachine> {
+        self.machine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What the radio code needs to know of the lab protocol: which service to scan for, which
+/// characteristics carry what, and which NFC application to answer as.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LabIdentifiers {
+    pub service: String,
+    pub challenge: String,
+    pub response: String,
+    pub verdict: String,
+    /// The NFC application identifier, in hexadecimal.
+    pub application: String,
+}
+
+#[uniffi::export]
+#[must_use]
+pub fn lab_identifiers() -> LabIdentifiers {
+    LabIdentifiers {
+        service: lab_protocol::ble::SERVICE.to_owned(),
+        challenge: lab_protocol::ble::CHALLENGE.to_owned(),
+        response: lab_protocol::ble::RESPONSE.to_owned(),
+        verdict: lab_protocol::ble::VERDICT.to_owned(),
+        application: lab_protocol::hex(&lab_protocol::apdu::AID).to_uppercase(),
     }
 }
 
