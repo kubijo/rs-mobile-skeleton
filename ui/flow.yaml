@@ -1,0 +1,30 @@
+# One walk through everything the app does, for both platforms: the screens say the same things.
+# `just android ui` and `just ios ui` run it and leave a recording under `.tmp/ui/`.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- startRecording: recording
+
+# It starts locked.
+- assertVisible: Locked
+- assertVisible: "Unlocks: 0"
+
+# A request opens it, and the core asks the platform for a timer.
+- tapOn: Unlock
+- assertVisible: Unlocked
+- assertVisible: "Unlocks: 1"
+
+# A second request closes it early and cancels that timer.
+- tapOn: Lock now
+- assertVisible: Locked
+
+# Opened again and left alone, it closes when the platform's timer fires.
+- tapOn: Unlock
+- assertVisible: Unlocked
+- extendedWaitUntil:
+    visible: Locked
+    timeout: 10000
+- assertVisible: "Unlocks: 2"
+
+- stopRecording

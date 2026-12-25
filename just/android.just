@@ -5,6 +5,9 @@ import 'common.just'
 
 gradle := 'just in-shell gradle --project-dir android --no-daemon'
 
+# The shell that also has the emulator, the image it boots, and Maestro.
+ui-shell := 'nix develop .#android-ui --command'
+
 # Build the debug app. Gradle builds the Rust core and generates its Kotlin bindings on the way.
 build *args:
     @{{ gradle }} assembleDebug {{ args }}
@@ -18,14 +21,21 @@ run: build
 lint *args:
     @{{ gradle }} lintDebug {{ args }}
 
-# The launcher icon at each screen density, as Android resources under RES. Gradle calls this.
+# Walk the app through `ui/flow.yaml` on a headless emulator and record it into `.tmp/ui/android`.
+ui:
+    @{{ ui-shell }} just android build
+    @{{ ui-shell }} scripts/android-emulator.sh
+    @{{ ui-shell }} gradle --project-dir android --no-daemon installDebug
+    @{{ ui-shell }} scripts/ui-flow.sh android "$(just dev config app.id)"
+
+# The launcher icon's one layer at each screen density, as Android resources under RES. Gradle calls this.
 [private]
 icons RES:
-    @just dev icon 48 {{ RES }}/mipmap-mdpi/ic_launcher.png
-    @just dev icon 72 {{ RES }}/mipmap-hdpi/ic_launcher.png
-    @just dev icon 96 {{ RES }}/mipmap-xhdpi/ic_launcher.png
-    @just dev icon 144 {{ RES }}/mipmap-xxhdpi/ic_launcher.png
-    @just dev icon 192 {{ RES }}/mipmap-xxxhdpi/ic_launcher.png
+    @just dev icon 108 {{ RES }}/mipmap-mdpi/ic_launcher_foreground.png
+    @just dev icon 162 {{ RES }}/mipmap-hdpi/ic_launcher_foreground.png
+    @just dev icon 216 {{ RES }}/mipmap-xhdpi/ic_launcher_foreground.png
+    @just dev icon 324 {{ RES }}/mipmap-xxhdpi/ic_launcher_foreground.png
+    @just dev icon 432 {{ RES }}/mipmap-xxxhdpi/ic_launcher_foreground.png
 
 # Remove what the Android build produced.
 clean:

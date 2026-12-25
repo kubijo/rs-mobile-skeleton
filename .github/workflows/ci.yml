@@ -16,8 +16,8 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      # Which tracked files no formatter or linter covers.
-      - run: nix run .#coverage
+      # Every tracked file is formatted and linted, or named in the flake with the reason it is not.
+      - run: nix run .#coverage -- --check
       # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
       - run: nix flake check -L
       # The check only names the files a formatter would change; this shows the change itself.
@@ -56,6 +56,18 @@ jobs:
           name: android-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      # The app, started on an emulator and walked through everything it does, on video.
+      - run: scripts/ci-enable-kvm.sh
+      - run: nix develop --command just android ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-ui
+          path: |
+            .tmp/ui/android
+            .tmp/android/emulator.log
+          include-hidden-files: true
+          if-no-files-found: warn
   ios:
     # Xcode comes with the runner; everything else comes from the flake, as on a developer's Mac.
     runs-on: macos-latest
@@ -66,3 +78,12 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - run: nix develop --command just ios build
+      # The app, started on a simulator and walked through everything it does, on video.
+      - run: nix develop --command just ios ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-ui
+          path: .tmp/ui/ios
+          include-hidden-files: true
+          if-no-files-found: warn

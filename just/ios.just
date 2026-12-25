@@ -73,6 +73,15 @@ run: build
     {{ xcode }} xcrun simctl launch "$device" "$id"
     {{ xcode }} open -a Simulator
 
+# Walk the app through `ui/flow.yaml` on a headless simulator and record it into `.tmp/ui/ios`.
+ui: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    id="$(just dev config app.id)"
+    device="$({{ xcode }} scripts/ios-simulator.sh)"
+    {{ xcode }} xcrun simctl install "$device" {{ app }}
+    nix develop .#ios-ui --command scripts/ui-flow.sh ios "$id"
+
 # Remove what the iOS build produced.
 clean:
     @rm -rf {{ generated }} {{ bindings }} {{ products }} ios/App.xcodeproj ios/Assets.xcassets/AppIcon.appiconset/icon.png

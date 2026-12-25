@@ -51,18 +51,40 @@
 
           # Google ships no SDK build tools for Linux on ARM.
           hasAndroid = system != "aarch64-linux";
-          android = pkgs.androidenv.composeAndroidPackages {
-            platformVersions = [ (toString app.android.compile_sdk) ];
-            buildToolsVersions = [ app.android.build_tools ];
-            includeNDK = true;
-          };
-          androidSdk = "${android.androidsdk}/libexec/android-sdk";
+          androidPlatform = toString app.android.compile_sdk;
+          # The emulator runs its host's own CPU.
+          androidAbi = if pkgs.stdenv.hostPlatform.isAarch64 then "arm64-v8a" else "x86_64";
+          # The plain Android image: smaller than Google's, and it draws its screen,
+          # which the images made for automated tests do not.
+          androidImage = "default";
+          # The SDK for building, and with `emulator` also the pieces for running the app headless.
+          androidSdkFor =
+            { emulator }:
+            let
+              composition = pkgs.androidenv.composeAndroidPackages (
+                {
+                  platformVersions = [ androidPlatform ];
+                  buildToolsVersions = [ app.android.build_tools ];
+                  includeNDK = true;
+                }
+                // lib.optionalAttrs emulator {
+                  includeEmulator = true;
+                  includeSystemImages = true;
+                  systemImageTypes = [ androidImage ];
+                  abiVersions = [ androidAbi ];
+                }
+              );
+            in
+            composition.androidsdk;
 
           project = nix-tools.lib.configure {
             inherit system;
             src = self;
             # The SVG formatter runs on it; nothing else here does.
             nodejs = pkgs.nodejs_24;
+            # nix-tools leaves manifests alone because `cargo add` writes them its own way;
+            # these are written by hand, so they are formatted like every other TOML file.
+            unexclude = [ "Cargo.toml" ];
 
             format = {
               # `onUnmatched = "fatal"`, so whatever no formatter claims has to be named here.
@@ -145,6 +167,75 @@
               ];
             };
 
+            # `nix run .#coverage -- --check`: every tracked file is formatted and linted,
+            # or is named below with the reason it is not.
+            coverage = {
+              required = [
+                "format"
+                "lint"
+              ];
+              checkerKinds.swift = "semantic";
+              projectChecks = {
+                "lint:kotlin" = {
+                  includes = [
+                    "*.kt"
+                    "*.kts"
+                  ];
+                  kind = "semantic";
+                  description = "detekt over the Android project";
+                };
+                "validate:clippy" = {
+                  includes = [ "*.rs" ];
+                  kind = "semantic";
+                  description = "Clippy with its pedantic lints";
+                };
+                "validate:tests" = {
+                  includes = [ "*.rs" ];
+                  kind = "test";
+                  description = "The workspace's unit tests";
+                };
+              };
+              exceptions = [
+                {
+                  includes = [
+                    "LICENSE-APACHE"
+                    "LICENSE-MIT"
+                  ];
+                  reason = "Licence texts, kept as received";
+                }
+                {
+                  includes = [ "*.lock" ];
+                  reason = "Generated locks, validated by Nix and Cargo";
+                }
+                {
+                  includes = [
+                    "AGENTS.md"
+                    "CLAUDE.md"
+                  ];
+                  reason = "Symlinks to .ai/instructions.md, which is covered";
+                }
+                {
+                  includes = [
+                    ".editorconfig"
+                    "gradle.properties"
+                  ];
+                  reason = "No formatter or linter here reads these formats";
+                }
+                {
+                  includes = [
+                    "*.toml"
+                    "*.json"
+                    "*.svg"
+                    "*.just"
+                    "justfile"
+                    ".gitignore"
+                  ];
+                  stages = [ "lint" ];
+                  reason = "Formatted; no linter is configured, and the tool that reads each one parses it";
+                }
+              ];
+            };
+
             # `nix run .#outdated`: newer Nix inputs, Rust dependencies and CI actions.
             outdated = {
               cargo = true;
@@ -155,43 +246,68 @@
         {
           inherit (project) formatter checks apps;
 
-          devShell = pkgs.mkShell (
+          # The shell for building. With `ui` it also drives the apps: Maestro, and with
+          # `emulator` the Android emulator and the image it boots, which are a large download
+          # that building alone should not pay for.
+          shellFor =
             {
-              packages =
-                project.packages
-                ++ [
-                  pkgs.just
-                  rustToolchain
-                  # Renders the app icon for both platforms.
-                  pkgs.resvg
-                ]
-                ++ lib.optionals hasAndroid [
-                  pkgs.cargo-ndk
-                  pkgs.gradle_8
-                ]
-                # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
-                ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.xcodegen;
-            }
-            // lib.optionalAttrs hasAndroid {
-              # `adb`, for installing and starting the app.
-              shellHook = ''
-                export PATH="${androidSdk}/platform-tools:$PATH"
-              '';
-              ANDROID_HOME = androidSdk;
-              # Deprecated, but a host that still sets it to another SDK stops the build.
-              ANDROID_SDK_ROOT = androidSdk;
-              # cargo-ndk finds the cross-compilers here.
-              ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
-              GRADLE_OPTS = lib.concatStringsSep " " [
-                # nixpkgs starts Gradle 8 on a Java newer than it can compile build scripts on;
-                # this is the Java the build itself then runs on.
-                "-Dorg.gradle.java.home=${pkgs.jdk21}"
-                # The SDK is read-only and complete: the build must take aapt2 from it
-                # rather than download another.
-                "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/build-tools/${app.android.build_tools}/aapt2"
-              ];
-            }
-          );
+              ui ? false,
+              emulator ? false,
+            }:
+            let
+              sdk = androidSdkFor { inherit emulator; };
+              androidSdk = "${sdk}/libexec/android-sdk";
+            in
+            pkgs.mkShell (
+              {
+                packages =
+                  project.packages
+                  ++ [
+                    pkgs.just
+                    rustToolchain
+                    # Renders the app icon for both platforms.
+                    pkgs.resvg
+                  ]
+                  ++ lib.optionals hasAndroid [
+                    pkgs.cargo-ndk
+                    pkgs.gradle_8
+                  ]
+                  # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
+                  ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.xcodegen
+                  # Drives either app through `ui/flow.yaml` and records it.
+                  ++ lib.optional ui pkgs.maestro;
+              }
+              // lib.optionalAttrs hasAndroid {
+                # `adb`, and the SDK's own commands for creating and starting an emulator.
+                shellHook = ''
+                  export PATH="${androidSdk}/platform-tools:${sdk}/bin:$PATH"
+                '';
+                ANDROID_HOME = androidSdk;
+                # Deprecated, but a host that still sets it to another SDK stops the build.
+                ANDROID_SDK_ROOT = androidSdk;
+                # cargo-ndk finds the cross-compilers here.
+                ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
+                # What the emulator boots, in the SDK's own naming.
+                ANDROID_SYSTEM_IMAGE = "system-images;android-${androidPlatform};${androidImage};${androidAbi}";
+                GRADLE_OPTS = lib.concatStringsSep " " [
+                  # nixpkgs starts Gradle 8 on a Java newer than it can compile build scripts on;
+                  # this is the Java the build itself then runs on.
+                  "-Dorg.gradle.java.home=${pkgs.jdk21}"
+                  # The SDK is read-only and complete: the build must take aapt2 from it
+                  # rather than download another.
+                  "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/build-tools/${app.android.build_tools}/aapt2"
+                ];
+              }
+            );
+
+          devShells = {
+            default = shellFor { };
+            android-ui = shellFor {
+              ui = true;
+              emulator = true;
+            };
+            ios-ui = shellFor { ui = true; };
+          };
         }
       );
 
@@ -201,6 +317,6 @@
       formatter = pick "formatter";
       checks = pick "checks";
       apps = pick "apps";
-      devShells = lib.mapAttrs (_: perSystem: { default = perSystem.devShell; }) each;
+      devShells = pick "devShells";
     };
 }
