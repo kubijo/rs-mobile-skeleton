@@ -4,7 +4,8 @@ appId: ${APP_ID}
 ---
 - launchApp:
     clearState: true
-- startRecording: ${RECORDING}
+# Maestro only records into its own output folder; `scripts/ui-flow.sh` collects the file from there.
+- startRecording: recording
 
 # It starts locked.
 - assertVisible: Locked

@@ -41,16 +41,6 @@ jobs:
       # rather than in a platform build.
       - run: nix develop --command just dev bindings swift .tmp/bindings/swift
       - run: nix develop --command just dev bindings kotlin .tmp/bindings/kotlin
-  lock:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - run: nix develop --command just android lock
-      - run: gzip -9c android/gradle.lock | base64 -w 100
   android:
     runs-on: ubuntu-latest
     steps:

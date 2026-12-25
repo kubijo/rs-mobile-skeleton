@@ -22,12 +22,7 @@
       gradle2nix,
     }:
     let
-      inherit (builtins)
-        fromTOML
-        pathExists
-        readFile
-        toString
-        ;
+      inherit (builtins) fromTOML readFile toString;
       inherit (nixpkgs) lib;
 
       # The flake installs the Android SDK that `app.toml` names, so Gradle and Nix cannot disagree.
@@ -88,18 +83,14 @@
 
           # Every library and plugin the Android build resolves, fetched by Nix from
           # `android/gradle.lock`. `just android lock` rewrites that file.
-          gradleLock = ./android/gradle.lock;
-          gradleLocked = pathExists gradleLock;
-          gradleRepo = gradle2nix.builders.${system}.buildMavenRepo { lockFile = gradleLock; };
+          gradleRepo = gradle2nix.builders.${system}.buildMavenRepo {
+            lockFile = ./android/gradle.lock;
+          };
           # Gradle that sees that repository and nothing else: offline, with every repository
           # the build names pointed at the store.
-          gradle =
-            if gradleLocked then
-              pkgs.writeShellScriptBin "gradle" ''
-                exec ${lib.getExe pkgs.gradle_8} --offline --init-script ${gradleRepo.gradleInitScript} "$@"
-              ''
-            else
-              pkgs.gradle_8;
+          gradle = pkgs.writeShellScriptBin "gradle" ''
+            exec ${lib.getExe pkgs.gradle_8} --offline --init-script ${gradleRepo.gradleInitScript} "$@"
+          '';
 
           project = nix-tools.lib.configure {
             inherit system;

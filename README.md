@@ -36,9 +36,9 @@ It is an example to structure a real app on, not something to publish. Its ident
 
 ## Working on it
 
-Every tool comes from the flake, with one exception: Xcode, which only Apple provides. With
-[nix-direnv](https://github.com/nix-community/nix-direnv), entering the directory loads the shell; without it, the
-`just` recipes enter the shell themselves.
+Every tool comes from the flake, except what Apple keeps to itself: see
+[What Nix pins](#what-nix-pins-and-what-it-cannot). With [nix-direnv](https://github.com/nix-community/nix-direnv),
+entering the directory loads the shell; without it, the `just` recipes enter the shell themselves.
 
 ```sh
 # List every recipe.
@@ -50,15 +50,51 @@ just dev test
 # Formatting, lint, clippy and tests.
 just dev validate
 
-# Build the Android debug app.
+# Build the Android debug app; `run` also installs and starts it on a connected device or emulator.
 just android build
+just android run
 
-# On macOS: generate the Xcode project, then build for the simulator.
-just ios project
+# On macOS: build for the simulator; `run` also installs and starts it on one.
 just ios build
+just ios run
+
+# Start the app on a headless emulator or simulator, walk it through `ui/flow.yaml`,
+# and leave a video at `.tmp/ui/<platform>/recording.mp4`.
+just android ui
+just ios ui
 ```
 
 To sign an iOS build for a device, set `development_team` in `app.toml` to an Apple developer team ID.
+
+After changing a library or plugin version in `android/gradle/libs.versions.toml`, run `just android lock`. Until then
+the build fails, because the new version is not in the repository Nix built.
+
+## What Nix pins, and what it cannot
+
+Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and `android/gradle.lock`, and fetched by hash:
+
+- every command-line tool, including Gradle, the JDK, XcodeGen, Maestro and the formatters and linters;
+- the Rust toolchain and its phone targets;
+- the Android SDK, NDK, build tools, emulator and system image;
+- every Gradle plugin and library. Gradle runs offline against a repository Nix builds from `android/gradle.lock`, so it
+  cannot fetch anything the lock does not name.
+
+Best effort, because Apple distributes none of it in a form Nix may fetch:
+
+| Not pinned                           | What stands in for a pin                                              |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| Xcode: compiler, linker, `simctl`    | `ios.xcode` in `app.toml`; the build stops on another version         |
+| The iOS SDK and Swift standard lib   | Come with that Xcode, so held to its `major` or `major.minor` only    |
+| Simulator runtimes and device models | None. `scripts/ios-simulator.sh` boots the newest iPhone the host has |
+| Signing identities and profiles      | None. They live in the keychain; `app.toml` holds only the team ID    |
+| macOS itself                         | None                                                                  |
+
+Two iOS builds from the same commit are therefore only as alike as the two Macs' Xcode installs. The Xcode tools run
+with the Nix shell's environment stripped (`env -i`), so nothing from Nix leaks into them, and nothing of theirs is
+described by Nix.
+
+Two smaller gaps that are not Apple's doing: Cargo fetches crates itself, by the hashes in `Cargo.lock`, rather than
+through Nix; and the builds run in a dev shell, not in the Nix sandbox, so a build script could still read the host.
 
 ## Licence
 
