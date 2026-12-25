@@ -91,16 +91,30 @@
 
           craneLib = (crane.mkLib pkgs).overrideToolchain (_: rustToolchain);
           # Only what Cargo reads, so that editing a shell or a recipe rebuilds no Rust.
+          rustSrc = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./Cargo.toml
+              ./Cargo.lock
+              ./app.toml
+              ./crates
+            ];
+          };
+          # Every crate in `Cargo.lock`, fetched by Nix. crane links each crate into place;
+          # UniFFI's generator finds its templates by walking up from its own sources, which
+          # leads out of a link and into nowhere, so here the crates are copied instead.
+          rustCrates =
+            let
+              linked = craneLib.vendorCargoDeps { src = rustSrc; };
+            in
+            pkgs.runCommand "vendor-cargo-deps-copied" { } ''
+              cp -rL ${linked} $out
+              chmod -R u+w $out
+              substituteInPlace $out/config.toml --replace-fail ${linked} $out
+            '';
           rustArgs = {
-            src = lib.fileset.toSource {
-              root = ./.;
-              fileset = lib.fileset.unions [
-                ./Cargo.toml
-                ./Cargo.lock
-                ./app.toml
-                ./crates
-              ];
-            };
+            src = rustSrc;
+            cargoVendorDir = rustCrates;
             version = app.app.version;
             strictDeps = true;
             # The tests run once, in `validate`; these derivations only build.
@@ -231,7 +245,7 @@
               rev = "4d2c0cffbbb75bebfdbffcadb982317dca84adf9";
               hash = "sha256-Q82dtd5HJ91DDiJRHvBVLgOONXr10aR15zk7t8WFCX8=";
             };
-            vendorHash = lib.fakeHash;
+            vendorHash = "sha256-LBa/sMpbPbgMGct6BkKrjWm6QEHM/9PDikChx+ZNSKs=";
             # Its tests reach for the network.
             doCheck = false;
             meta.mainProgram = "gh-pr-artifact";
