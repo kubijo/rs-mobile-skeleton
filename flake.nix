@@ -192,6 +192,20 @@
             ${appConfigTool}/bin/app-config --file ${./app.toml} xcconfig > $out/App.xcconfig
           '';
 
+          # The lab protocol's identifiers as `key=value` lines, for the packaging that has to
+          # name them where no code runs. They are written down once, in the protocol crate.
+          labIdentifiersTool = craneLib.buildPackage (
+            hostArgs
+            // {
+              pname = "lab-identifiers";
+              cargoArtifacts = hostDeps;
+              cargoExtraArgs = "--locked --package lab-protocol";
+            }
+          );
+          labIdentifiers = pkgs.runCommand "skeleton-lab-identifiers" { } ''
+            ${labIdentifiersTool}/bin/lab-identifiers > $out
+          '';
+
           # The Swift and Kotlin bindings, generated from the core's own library.
           bindings = craneLib.mkCargoDerivation (
             hostArgs
@@ -269,6 +283,20 @@
             + ''
               cp -r ${bindings}/kotlin $out/kotlin
               cp ${appConfig}/app.properties $out/
+
+              # Which NFC application the phone answers for when it plays a card.
+              application=$(sed -n 's/^application=//p' ${labIdentifiers})
+              mkdir -p $out/res/xml
+              cat > $out/res/xml/lab_card.xml <<EOF
+              <?xml version="1.0" encoding="utf-8"?>
+              <host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+                  android:description="@string/lab_card"
+                  android:requireDeviceUnlock="false">
+                <aid-group android:description="@string/lab_card" android:category="other">
+                  <aid-filter android:name="$application"/>
+                </aid-group>
+              </host-apdu-service>
+              EOF
             ''
           );
 
@@ -294,6 +322,9 @@
             + ''
               cp -r ${bindings}/swift $out/swift
               cp ${appConfig}/App.xcconfig $out/
+              chmod u+w $out/App.xcconfig
+              # The NFC application the entitlements name, should card emulation be switched on.
+              echo "LAB_APPLICATION = $(sed -n 's/^application=//p' ${labIdentifiers})" >> $out/App.xcconfig
               resvg --width 1024 --height 1024 ${icon} $out/icon.png
             ''
           );

@@ -494,6 +494,10 @@ impl LabMachine {
             }
 
             LabEvent::BluetoothChanged { radio } => {
+                // Shells report whenever they look, not only when something changed.
+                if radio == self.bluetooth {
+                    return Vec::new();
+                }
                 self.bluetooth = radio;
                 self.say(format!("Bluetooth is {radio:?}"));
                 if radio == Radio::On || !self.scanning {
@@ -607,6 +611,9 @@ impl LabMachine {
             }
 
             LabEvent::NfcChanged { radio } => {
+                if radio == self.nfc {
+                    return Vec::new();
+                }
                 self.nfc = radio;
                 self.say(format!("NFC is {radio:?}"));
                 if radio != Radio::On && self.card_on {

@@ -9,3 +9,11 @@ style:
     # A layout's dimensions read better inline than behind names.
     ignoreAnnotated:
       - Composable
+complexity:
+  TooManyFunctions:
+    # A callback class has as many functions as the platform has callbacks.
+    ignoreOverridden: true
+  LongMethod:
+    # A screen is one long list of what is on it.
+    ignoreAnnotated:
+      - Composable
