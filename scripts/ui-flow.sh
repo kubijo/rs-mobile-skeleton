@@ -21,7 +21,7 @@ out="$root/.tmp/ui/$platform"
 rm -rf "$out"
 mkdir -p "$out"
 
-# Maestro writes a recording beside where it runs.
+# Maestro leaves its own files where it runs; the recording goes where the flow is told.
 cd "$out"
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true
 
@@ -29,13 +29,18 @@ echo "Walking $app_id through ui/flow.yaml on $platform"
 status=0
 maestro --platform "$platform" test \
     --env APP_ID="$app_id" \
+    --env RECORDING="$out/recording" \
     --debug-output "$out/report" \
     --flatten-debug-output \
     "$root/ui/flow.yaml" || status=$?
 
-ls -l "$out" "$out/report" || true
+find "$out" -type f -exec ls -l {} +
 if [ "$status" -ne 0 ] && [ -f "$out/report/maestro.log" ]; then
     # Maestro prints only the step that failed; the reason is in its log.
     grep -v -E ' (DEBUG|TRACE) ' "$out/report/maestro.log" | tail -n 80
+fi
+if [ "$status" -eq 0 ] && [ ! -s "$out/recording.mp4" ]; then
+    echo "the walk passed but left no recording at $out/recording.mp4" >&2
+    exit 1
 fi
 exit "$status"

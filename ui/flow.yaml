@@ -4,7 +4,7 @@ appId: ${APP_ID}
 ---
 - launchApp:
     clearState: true
-- startRecording: recording
+- startRecording: ${RECORDING}
 
 # It starts locked.
 - assertVisible: Locked

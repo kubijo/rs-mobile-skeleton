@@ -17,6 +17,10 @@ run: build
     @{{ gradle }} installDebug
     @just in-shell adb shell am start -n "$(just dev config app.id)/skeleton.shell.MainActivity"
 
+# Rewrite `android/gradle.lock` after changing a library or plugin version. Needs the network.
+lock:
+    @nix develop .#android-lock --command scripts/android-lock.sh
+
 # Android's own lint, which knows the platform's rules as no general Kotlin linter does.
 lint *args:
     @{{ gradle }} lintDebug {{ args }}

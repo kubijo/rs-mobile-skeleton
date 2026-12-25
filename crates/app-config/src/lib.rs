@@ -69,6 +69,8 @@ pub struct Ios {
     pub deployment_target: String,
     /// The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
     pub development_team: String,
+    /// The Xcode the app is built with, as `major` or `major.minor`.
+    pub xcode: String,
 }
 
 /// Why `app.toml` could not be used.
@@ -147,6 +149,7 @@ impl AppConfig {
             ("android.build_tools", self.android.build_tools.clone()),
             ("ios.deployment_target", self.ios.deployment_target.clone()),
             ("ios.development_team", self.ios.development_team.clone()),
+            ("ios.xcode", self.ios.xcode.clone()),
             ("icon.source", self.icon.source.clone()),
         ]
     }
@@ -272,6 +275,12 @@ impl Ios {
                 "must be a team ID of letters and digits, or empty",
             ));
         }
+        if !is_dotted_numbers(&self.xcode, 1) && !is_dotted_numbers(&self.xcode, 2) {
+            return Err(invalid(
+                "ios.xcode",
+                "must be a version as `major` or `major.minor`",
+            ));
+        }
         Ok(())
     }
 }
@@ -336,6 +345,7 @@ build_tools = "36.0.0"
 [ios]
 deployment_target = "17.0"
 development_team = ""
+xcode = "26"
 
 [icon]
 source = "assets/icon.svg"
@@ -421,6 +431,9 @@ source = "assets/icon.svg"
         assert_eq!(rejected_field(result), "ios.deployment_target");
         let result = with(r#"development_team = """#, r#"development_team = "AB-12""#);
         assert_eq!(rejected_field(result), "ios.development_team");
+        let result = with(r#"xcode = "26""#, r#"xcode = "26.6.1""#);
+        assert_eq!(rejected_field(result), "ios.xcode");
+        assert!(with(r#"xcode = "26""#, r#"xcode = "26.6""#).is_ok());
     }
 
     #[test]
@@ -440,7 +453,7 @@ source = "assets/icon.svg"
             properties.contains("\nandroid.build_tools=36.0.0\n"),
             "{properties}"
         );
-        assert_eq!(properties.lines().count(), 11);
+        assert_eq!(properties.lines().count(), 12);
     }
 
     #[test]

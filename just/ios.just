@@ -13,9 +13,14 @@ app := products / 'Build/Products/Debug-iphonesimulator/App.app'
 # the compiler and linker settings there are for building on macOS, not for a phone.
 xcode := 'env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin'
 
+# Refuse an Xcode other than the one `app.toml` names.
+[private]
+toolchain:
+    @{{ xcode }} scripts/ios-xcode.sh "$(just dev config ios.xcode)"
+
 # `app.toml` as Xcode build settings.
 [private]
-config:
+config: toolchain
     @mkdir -p {{ generated }}
     @just in-shell cargo run --quiet --package app-config -- xcconfig > {{ generated }}/App.xcconfig
 

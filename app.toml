@@ -29,6 +29,9 @@ build_tools = "36.0.0"
 deployment_target = "17.0"
 # The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
 development_team = ""
+# The Xcode the app is built with, as `major` or `major.minor`. Nix cannot install Xcode,
+# so the build refuses any other version instead.
+xcode = "26"
 
 [icon]
 # The one drawing both apps take their icon from. Square, and opaque edge to edge:

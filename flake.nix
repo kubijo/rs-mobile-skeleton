@@ -8,6 +8,9 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Locks Gradle's libraries and plugins so that Nix fetches them, each by its hash.
+    # It keeps its own nixpkgs: it is built with the Gradle its author tested it with.
+    gradle2nix.url = "github:tadfisher/gradle2nix/v2";
   };
 
   outputs =
@@ -16,9 +19,15 @@
       nixpkgs,
       nix-tools,
       rust-overlay,
+      gradle2nix,
     }:
     let
-      inherit (builtins) fromTOML readFile toString;
+      inherit (builtins)
+        fromTOML
+        pathExists
+        readFile
+        toString
+        ;
       inherit (nixpkgs) lib;
 
       # The flake installs the Android SDK that `app.toml` names, so Gradle and Nix cannot disagree.
@@ -76,6 +85,21 @@
               );
             in
             composition.androidsdk;
+
+          # Every library and plugin the Android build resolves, fetched by Nix from
+          # `android/gradle.lock`. `just android lock` rewrites that file.
+          gradleLock = ./android/gradle.lock;
+          gradleLocked = pathExists gradleLock;
+          gradleRepo = gradle2nix.builders.${system}.buildMavenRepo { lockFile = gradleLock; };
+          # Gradle that sees that repository and nothing else: offline, with every repository
+          # the build names pointed at the store.
+          gradle =
+            if gradleLocked then
+              pkgs.writeShellScriptBin "gradle" ''
+                exec ${lib.getExe pkgs.gradle_8} --offline --init-script ${gradleRepo.gradleInitScript} "$@"
+              ''
+            else
+              pkgs.gradle_8;
 
           project = nix-tools.lib.configure {
             inherit system;
@@ -250,6 +274,7 @@
             {
               ui ? false,
               emulator ? false,
+              lock ? false,
             }:
             let
               sdk = androidSdkFor { inherit emulator; };
@@ -267,8 +292,10 @@
                   ]
                   ++ lib.optionals hasAndroid [
                     pkgs.cargo-ndk
-                    pkgs.gradle_8
+                    gradle
                   ]
+                  # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
+                  ++ lib.optional lock gradle2nix.packages.${system}.gradle2nix
                   # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
                   ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.xcodegen
                   # Drives either app through `ui/flow.yaml` and records it.
@@ -286,6 +313,10 @@
                 ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
                 # What the emulator boots, in the SDK's own naming.
                 ANDROID_SYSTEM_IMAGE = "system-images;android-${androidPlatform};${androidImage};${androidAbi}";
+                # For `scripts/android-lock.sh`, which starts Gradle without the wrapper above.
+                GRADLE_DIST = pkgs.gradle_8.unwrapped or pkgs.gradle_8;
+                GRADLE_JDK = pkgs.jdk21;
+                ANDROID_AAPT2 = "${androidSdk}/build-tools/${app.android.build_tools}/aapt2";
                 GRADLE_OPTS = lib.concatStringsSep " " [
                   # nixpkgs starts Gradle 8 on a Java newer than it can compile build scripts on;
                   # this is the Java the build itself then runs on.
@@ -307,6 +338,7 @@
               emulator = true;
             };
             ios-ui = shellFor { ui = true; };
+            android-lock = shellFor { lock = true; };
           };
         }
       );
