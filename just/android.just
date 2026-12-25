@@ -8,8 +8,13 @@ gradle := 'just in-shell gradle --project-dir android --no-daemon'
 # The shell that also has the emulator, the image it boots, and Maestro.
 ui-shell := 'nix develop .#android-ui --command'
 
-# Build the debug app. Gradle builds the Rust core and generates its Kotlin bindings on the way.
-build *args:
+# The Rust core for each Android CPU and its Kotlin bindings, built by Nix and linked where Gradle reads them.
+core:
+    @mkdir -p .tmp/android
+    @nix build .#android-core --out-link .tmp/android/core
+
+# Build the debug app around the Rust core.
+build *args: core
     @{{ gradle }} assembleDebug {{ args }}
 
 # Build, then install and start the app on the connected device or running emulator.
@@ -18,11 +23,11 @@ run: build
     @just in-shell adb shell am start -n "$(just dev config app.id)/skeleton.shell.MainActivity"
 
 # Rewrite `android/gradle.lock` after changing a library or plugin version. Needs the network.
-lock:
+lock: core
     @nix develop .#android-lock --command scripts/android-lock.sh
 
 # Android's own lint, which knows the platform's rules as no general Kotlin linter does.
-lint *args:
+lint *args: core
     @{{ gradle }} lintDebug {{ args }}
 
 # Walk the app through `ui/flow.yaml` on a headless emulator and record it into `.tmp/ui/android`.

@@ -5,7 +5,7 @@ import 'common.just'
 
 # Everything generated for Xcode. Never committed.
 generated := 'ios/Generated'
-bindings := '.tmp/ios/bindings'
+core := '.tmp/ios/core'
 products := '.tmp/ios/build'
 app := products / 'Build/Products/Debug-iphonesimulator/App.app'
 
@@ -29,28 +29,25 @@ config: toolchain
 icon:
     @just dev icon 1024 ios/Assets.xcassets/AppIcon.appiconset/icon.png
 
-# The Swift half of the bindings, where the project compiles it.
-[private]
-sources:
-    @just dev bindings swift {{ bindings }}
-    @mkdir -p {{ generated }}/Sources
-    @cp {{ bindings }}/skeleton_core.swift {{ generated }}/Sources/
+# The Rust core as static libraries for devices and for the simulator, with its Swift bindings.
+# Nix builds them, in its sandbox, and needs nothing of Apple's to do it.
+core:
+    @mkdir -p .tmp/ios
+    @nix build .#ios-core --out-link {{ core }}
 
-# The core for one Rust TARGET. Only the static library: a phone app links nothing else.
+# The core as the one framework Xcode links, with the C header Swift calls it through.
+# Packing it is Xcode's own tool's work, so this step is outside Nix.
 [private]
-library TARGET:
-    @just in-shell cargo rustc --package skeleton-core --crate-type staticlib --release --target {{ TARGET }}
-
-# The core for devices and for the simulator, with the C header Swift calls it through.
-[private]
-framework: sources (library 'aarch64-apple-ios') (library 'aarch64-apple-ios-sim')
-    @rm -rf {{ generated }}/SkeletonCore.xcframework {{ generated }}/headers
-    @mkdir -p {{ generated }}/headers
-    @cp {{ bindings }}/skeleton_coreFFI.h {{ generated }}/headers/
-    @cp {{ bindings }}/skeleton_coreFFI.modulemap {{ generated }}/headers/module.modulemap
+framework: core
+    @rm -rf {{ generated }}/SkeletonCore.xcframework {{ generated }}/headers {{ generated }}/Sources
+    @mkdir -p {{ generated }}/headers {{ generated }}/Sources
+    @cp {{ core }}/swift/skeleton_core.swift {{ generated }}/Sources/
+    @cp {{ core }}/swift/skeleton_coreFFI.h {{ generated }}/headers/
+    @cp {{ core }}/swift/skeleton_coreFFI.modulemap {{ generated }}/headers/module.modulemap
+    @chmod -R u+w {{ generated }}
     {{ xcode }} xcodebuild -create-xcframework \
-        -library .tmp/target/aarch64-apple-ios/release/libskeleton_core.a -headers {{ generated }}/headers \
-        -library .tmp/target/aarch64-apple-ios-sim/release/libskeleton_core.a -headers {{ generated }}/headers \
+        -library {{ core }}/aarch64-apple-ios/libskeleton_core.a -headers {{ generated }}/headers \
+        -library {{ core }}/aarch64-apple-ios-sim/libskeleton_core.a -headers {{ generated }}/headers \
         -output {{ generated }}/SkeletonCore.xcframework
 
 # Generate the Xcode project from `ios/project.yml` and `app.toml`.
@@ -89,4 +86,4 @@ ui: build
 
 # Remove what the iOS build produced.
 clean:
-    @rm -rf {{ generated }} {{ bindings }} {{ products }} ios/App.xcodeproj ios/Assets.xcassets/AppIcon.appiconset/icon.png
+    @rm -rf {{ generated }} {{ core }} {{ products }} ios/App.xcodeproj ios/Assets.xcassets/AppIcon.appiconset/icon.png

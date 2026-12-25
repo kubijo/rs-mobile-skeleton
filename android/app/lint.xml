@@ -2,6 +2,8 @@
 <lint>
   <issue id="all">
     <!-- The generated bindings are UniFFI's code, not this project's to fix. -->
-    <ignore regexp=".*/build/rust/.*"/>
+    <!-- They are reached through a link, so lint may name them by either path. -->
+    <ignore regexp=".*/android/core/kotlin/.*"/>
+    <ignore regexp=".*skeleton-android-core.*"/>
   </issue>
 </lint>

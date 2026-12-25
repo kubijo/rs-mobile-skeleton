@@ -11,6 +11,8 @@
     # Locks Gradle's libraries and plugins so that Nix fetches them, each by its hash.
     # It keeps its own nixpkgs: it is built with the Gradle its author tested it with.
     gradle2nix.url = "github:tadfisher/gradle2nix/v2";
+    # Builds the Rust core in the Nix sandbox, with its dependencies cached apart from it.
+    crane.url = "github:ipetkov/crane/v0.24.0";
   };
 
   outputs =
@@ -20,9 +22,15 @@
       nix-tools,
       rust-overlay,
       gradle2nix,
+      crane,
     }:
     let
-      inherit (builtins) fromTOML readFile toString;
+      inherit (builtins)
+        fromTOML
+        readFile
+        replaceStrings
+        toString
+        ;
       inherit (nixpkgs) lib;
 
       # The flake installs the Android SDK that `app.toml` names, so Gradle and Nix cannot disagree.
@@ -80,6 +88,154 @@
               );
             in
             composition.androidsdk;
+
+          craneLib = (crane.mkLib pkgs).overrideToolchain (_: rustToolchain);
+          # Only what Cargo reads, so that editing a shell or a recipe rebuilds no Rust.
+          rustArgs = {
+            src = lib.fileset.toSource {
+              root = ./.;
+              fileset = lib.fileset.unions [
+                ./Cargo.toml
+                ./Cargo.lock
+                ./app.toml
+                ./crates
+              ];
+            };
+            version = app.app.version;
+            strictDeps = true;
+            # The tests run once, in `validate`; these derivations only build.
+            doCheck = false;
+          };
+
+          # One form of the core for one Rust target, as `lib/libskeleton_core.EXTENSION`.
+          # Crates are fetched by Nix from `Cargo.lock` and compiled in a derivation of their own,
+          # so a change to the core recompiles the core and nothing else.
+          coreFor =
+            {
+              target,
+              crateType,
+              extension,
+              env ? { },
+            }:
+            let
+              args = rustArgs // {
+                inherit env;
+                pname = "skeleton-core-${target}";
+                buildPhaseCargoCommand = "cargoWithProfile rustc --locked --package skeleton-core --crate-type ${crateType} --target ${target}";
+              };
+            in
+            craneLib.mkCargoDerivation (
+              args
+              // {
+                cargoArtifacts = craneLib.buildDepsOnly args;
+                doInstallCargoArtifacts = false;
+                installPhaseCommand = ''
+                  mkdir -p $out/lib
+                  cp target/${target}/release/libskeleton_core.${extension} $out/lib/
+                '';
+              }
+            );
+
+          # The Swift and Kotlin bindings, generated from the core built for the machine doing the work.
+          hostArgs = rustArgs // {
+            pname = "skeleton-bindings";
+            # The generator reads the library's metadata, which the release profile is free to trim.
+            env.CARGO_PROFILE = "dev";
+            buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core --package uniffi-bindgen";
+          };
+          bindings = craneLib.mkCargoDerivation (
+            hostArgs
+            // {
+              cargoArtifacts = craneLib.buildDepsOnly hostArgs;
+              doInstallCargoArtifacts = false;
+              installPhaseCommand = ''
+                for language in kotlin swift; do
+                  target/debug/uniffi-bindgen generate \
+                    --library target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
+                    --language "$language" \
+                    --no-format \
+                    --out-dir "$out/$language"
+                done
+              '';
+            }
+          );
+
+          # Android's name for each CPU, and Rust's. Gradle reads the CPUs from the directories this makes.
+          androidTargets = {
+            "arm64-v8a" = "aarch64-linux-android";
+            "x86_64" = "x86_64-linux-android";
+          };
+          # The NDK's compiler does the linking, told which CPU and which Android it links for.
+          androidLinker =
+            target:
+            let
+              host = if pkgs.stdenv.hostPlatform.isDarwin then "darwin-x86_64" else "linux-x86_64";
+              sdk = androidSdkFor { emulator = false; };
+              clang = "${sdk}/libexec/android-sdk/ndk-bundle/toolchains/llvm/prebuilt/${host}/bin/clang";
+            in
+            pkgs.writeShellScript "android-linker-${target}" ''
+              exec ${clang} --target=${target}${toString app.android.min_sdk} -Wl,-z,max-page-size=16384 "$@"
+            '';
+          androidCoreFor =
+            target:
+            coreFor {
+              inherit target;
+              crateType = "cdylib";
+              extension = "so";
+              env."CARGO_TARGET_${lib.toUpper (replaceStrings [ "-" ] [ "_" ] target)}_LINKER" =
+                androidLinker target;
+            };
+          # What Gradle needs of Rust: `jniLibs/CPU/libskeleton_core.so` and `kotlin/`.
+          androidCore = pkgs.runCommand "skeleton-android-core" { } (
+            lib.concatStrings (
+              lib.mapAttrsToList (abi: target: ''
+                mkdir -p $out/jniLibs/${abi}
+                cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
+              '') androidTargets
+            )
+            + ''
+              cp -r ${bindings}/kotlin $out/kotlin
+            ''
+          );
+
+          # What Xcode needs of Rust: a static library per target, and `swift/`.
+          # A static library is not linked, so no Apple tool or SDK takes part and Linux can build it too.
+          iosTargets = [
+            "aarch64-apple-ios"
+            "aarch64-apple-ios-sim"
+          ];
+          iosCoreFor =
+            target:
+            coreFor {
+              inherit target;
+              crateType = "staticlib";
+              extension = "a";
+            };
+          iosCore = pkgs.runCommand "skeleton-ios-core" { } (
+            lib.concatMapStrings (target: ''
+              mkdir -p $out/${target}
+              cp ${iosCoreFor target}/lib/libskeleton_core.a $out/${target}/
+            '') iosTargets
+            + ''
+              cp -r ${bindings}/swift $out/swift
+            ''
+          );
+
+          # GitHub's own tool for attaching a report to a pull request; CI posts the recorded walk with it.
+          ghPrArtifact = pkgs.buildGoModule {
+            pname = "gh-pr-artifact";
+            version = "0-unstable-2026-12-11";
+            src = pkgs.fetchFromGitHub {
+              owner = "github";
+              repo = "gh-pr-artifact";
+              rev = "4d2c0cffbbb75bebfdbffcadb982317dca84adf9";
+              hash = "sha256-Q82dtd5HJ91DDiJRHvBVLgOONXr10aR15zk7t8WFCX8=";
+            };
+            vendorHash = lib.fakeHash;
+            # Its tests reach for the network.
+            doCheck = false;
+            meta.mainProgram = "gh-pr-artifact";
+          };
 
           # Every library and plugin the Android build resolves, fetched by Nix from
           # `android/gradle.lock`. `just android lock` rewrites that file.
@@ -281,10 +437,7 @@
                     # Renders the app icon for both platforms.
                     pkgs.resvg
                   ]
-                  ++ lib.optionals hasAndroid [
-                    pkgs.cargo-ndk
-                    gradle
-                  ]
+                  ++ lib.optional hasAndroid gradle
                   # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
                   ++ lib.optional lock gradle2nix.packages.${system}.gradle2nix
                   # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
@@ -300,8 +453,6 @@
                 ANDROID_HOME = androidSdk;
                 # Deprecated, but a host that still sets it to another SDK stops the build.
                 ANDROID_SDK_ROOT = androidSdk;
-                # cargo-ndk finds the cross-compilers here.
-                ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
                 # What the emulator boots, in the SDK's own naming.
                 ANDROID_SYSTEM_IMAGE = "system-images;android-${androidPlatform};${androidImage};${androidAbi}";
                 # For `scripts/android-lock.sh`, which starts Gradle without the wrapper above.
@@ -322,6 +473,12 @@
         {
           inherit (project) formatter checks apps;
 
+          packages = {
+            ios-core = iosCore;
+            gh-pr-artifact = ghPrArtifact;
+          }
+          // lib.optionalAttrs hasAndroid { android-core = androidCore; };
+
           devShells = {
             default = shellFor { };
             android-ui = shellFor {
@@ -340,6 +497,7 @@
       formatter = pick "formatter";
       checks = pick "checks";
       apps = pick "apps";
+      packages = pick "packages";
       devShells = pick "devShells";
     };
 }

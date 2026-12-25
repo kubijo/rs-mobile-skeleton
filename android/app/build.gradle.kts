@@ -22,11 +22,15 @@ val appConfig: Map<String, String> =
 
 fun app(key: String): String = appConfig[key] ?: error("app.toml has no `$key`")
 
-// Android's name for each CPU, and Rust's.
-val rustTargets = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
+// The Rust core for each Android CPU and its Kotlin bindings. Nix builds them, in its sandbox;
+// `just android core` links the result here, and every recipe that runs Gradle does that first.
+val rustCore: File = repoRoot.resolve(".tmp/android/core")
+val rustLibraries: File = rustCore.resolve("jniLibs")
+val rustBindings: File = rustCore.resolve("kotlin")
+// One directory per CPU, named as Android names it. The flake decides which CPUs there are.
+val rustAbis: List<String> =
+    rustLibraries.list()?.sorted() ?: error("no Rust core at $rustCore: run `just android core`")
 
-val rustLibraries = layout.buildDirectory.dir("rust/jniLibs")
-val rustBindings = layout.buildDirectory.dir("rust/kotlin")
 val iconResources = layout.buildDirectory.dir("icon/res")
 
 android {
@@ -43,7 +47,7 @@ android {
         versionCode = app("app.build").toInt()
         versionName = app("app.version")
         manifestPlaceholders["appName"] = app("app.name")
-        ndk { abiFilters += rustTargets.keys }
+        ndk { abiFilters += rustAbis }
     }
 
     compileOptions {
@@ -70,28 +74,6 @@ android {
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
-// Cargo decides what is out of date, so both tasks always run and leave the rest to it.
-val buildRustLibraries by
-    tasks.registering(Exec::class) {
-        description = "Builds the Rust core for every Android CPU."
-        workingDir = repoRoot
-        commandLine(
-            buildList {
-                addAll(listOf("cargo", "ndk", "--platform", app("android.min_sdk")))
-                rustTargets.keys.forEach { addAll(listOf("--target", it)) }
-                addAll(listOf("--output-dir", rustLibraries.get().asFile.path))
-                addAll(listOf("build", "--package", "skeleton-core", "--release"))
-            }
-        )
-    }
-
-val generateRustBindings by
-    tasks.registering(Exec::class) {
-        description = "Generates the Kotlin bindings for the Rust core."
-        workingDir = repoRoot
-        commandLine("just", "dev", "bindings", "kotlin", rustBindings.get().asFile.path)
-    }
-
 val renderIcons by
     tasks.registering(Exec::class) {
         description = "Renders the launcher icon from the drawing app.toml names."
@@ -99,7 +81,7 @@ val renderIcons by
         commandLine("just", "android", "icons", iconResources.get().asFile.path)
     }
 
-tasks.named("preBuild") { dependsOn(buildRustLibraries, generateRustBindings, renderIcons) }
+tasks.named("preBuild") { dependsOn(renderIcons) }
 
 dependencies {
     implementation(platform(libs.compose.bom))
