@@ -31,6 +31,7 @@ mkdir -p "$out"
     fi
 } >"$report"
 
+# The expansion below is spelt for macOS's old bash, which calls an empty array unset.
 attach=()
 if [ -s "$recording" ]; then
     attach=(--attach "$recording")
@@ -40,4 +41,4 @@ nix run .#gh-pr-artifact -- publish "$pull_request" \
     --repo "$GITHUB_REPOSITORY" \
     --name "ui-walk-$platform" \
     --body-file "$report" \
-    "${attach[@]}"
+    ${attach[@]+"${attach[@]}"}

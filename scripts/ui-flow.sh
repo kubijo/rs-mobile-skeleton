@@ -14,6 +14,9 @@ if [ "$platform" = ios ]; then
     # Those must come first on its path, and Nix's stand-in for the Apple SDK must be out of sight.
     unset DEVELOPER_DIR SDKROOT
     PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+    # Maestro builds and starts its driver inside the simulator first. On a freshly booted
+    # simulator that has taken longer than its default wait; this is five minutes, in milliseconds.
+    export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
 fi
 
 root="$PWD"

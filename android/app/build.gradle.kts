@@ -15,7 +15,8 @@ val rustBindings: File = inputs.resolve("kotlin")
 val iconResources: File = inputs.resolve("res")
 // One directory per CPU, named as Android names it. The flake decides which CPUs there are.
 val rustAbis: List<String> =
-    rustLibraries.list()?.sorted() ?: error("nothing from Nix at $inputs: run `just android inputs`")
+    rustLibraries.list()?.sorted()
+        ?: error("nothing from Nix at $inputs: run `just android inputs`")
 
 // Everything the platforms share comes from `app.toml`, through the same reader the Rust core uses.
 val appConfig: Map<String, String> =
