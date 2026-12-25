@@ -242,9 +242,6 @@
               githubActions = true;
             };
           };
-        in
-        {
-          inherit (project) formatter checks apps;
 
           # The shell for building. With `ui` it also drives the apps: Maestro, and with
           # `emulator` the Android emulator and the image it boots, which are a large download
@@ -299,6 +296,9 @@
                 ];
               }
             );
+        in
+        {
+          inherit (project) formatter checks apps;
 
           devShells = {
             default = shellFor { };
