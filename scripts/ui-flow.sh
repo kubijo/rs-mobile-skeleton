@@ -23,10 +23,19 @@ mkdir -p "$out"
 
 # Maestro writes a recording beside where it runs.
 cd "$out"
-MAESTRO_CLI_NO_ANALYTICS=1 maestro --platform "$platform" test \
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true
+
+echo "Walking $app_id through ui/flow.yaml on $platform"
+status=0
+maestro --platform "$platform" test \
     --env APP_ID="$app_id" \
     --debug-output "$out/report" \
     --flatten-debug-output \
-    "$root/ui/flow.yaml"
+    "$root/ui/flow.yaml" || status=$?
 
-ls -l "$out"
+ls -l "$out" "$out/report" || true
+if [ "$status" -ne 0 ] && [ -f "$out/report/maestro.log" ]; then
+    # Maestro prints only the step that failed; the reason is in its log.
+    grep -v -E ' (DEBUG|TRACE) ' "$out/report/maestro.log" | tail -n 80
+fi
+exit "$status"
