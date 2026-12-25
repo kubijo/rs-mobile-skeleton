@@ -150,17 +150,55 @@
               }
             );
 
-          # The Swift and Kotlin bindings, generated from the core built for the machine doing the work.
+          # Everything below is the workspace built for the machine doing the work: the checks,
+          # the tool that reads `app.toml`, and the bindings. One set of compiled dependencies serves them all.
           hostArgs = rustArgs // {
-            pname = "skeleton-bindings";
-            # The generator reads the library's metadata, which the release profile is free to trim.
+            pname = "skeleton";
+            # Quicker to build, and the binding generator reads metadata the release profile is free to trim.
             env.CARGO_PROFILE = "dev";
-            buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core --package uniffi-bindgen";
           };
+          hostDeps = craneLib.buildDepsOnly (hostArgs // { doCheck = true; });
+
+          # `just dev clippy` and `just dev test`, and part of `nix flake check`.
+          clippy = craneLib.cargoClippy (
+            hostArgs
+            // {
+              cargoArtifacts = hostDeps;
+              cargoClippyExtraArgs = "--workspace --all-targets -- -D warnings";
+            }
+          );
+          tests = craneLib.cargoTest (
+            hostArgs
+            // {
+              cargoArtifacts = hostDeps;
+              cargoTestExtraArgs = "--workspace";
+              doCheck = true;
+            }
+          );
+
+          # `app.toml`, validated and written out in the form each platform's build reads.
+          # A value no platform would accept fails here, before any build starts.
+          appConfigTool = craneLib.buildPackage (
+            hostArgs
+            // {
+              pname = "app-config";
+              cargoArtifacts = hostDeps;
+              cargoExtraArgs = "--locked --package app-config";
+            }
+          );
+          appConfig = pkgs.runCommand "skeleton-config" { } ''
+            mkdir -p $out
+            ${appConfigTool}/bin/app-config --file ${./app.toml} properties > $out/app.properties
+            ${appConfigTool}/bin/app-config --file ${./app.toml} xcconfig > $out/App.xcconfig
+          '';
+
+          # The Swift and Kotlin bindings, generated from the core's own library.
           bindings = craneLib.mkCargoDerivation (
             hostArgs
             // {
-              cargoArtifacts = craneLib.buildDepsOnly hostArgs;
+              pname = "skeleton-bindings";
+              cargoArtifacts = hostDeps;
+              buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core --package uniffi-bindgen";
               doInstallCargoArtifacts = false;
               installPhaseCommand = ''
                 for language in kotlin swift; do
@@ -199,20 +237,43 @@
               env."CARGO_TARGET_${lib.toUpper (replaceStrings [ "-" ] [ "_" ] target)}_LINKER" =
                 androidLinker target;
             };
-          # What Gradle needs of Rust: `jniLibs/CPU/libskeleton_core.so` and `kotlin/`.
-          androidCore = pkgs.runCommand "skeleton-android-core" { } (
+          # The one drawing both apps take their icon from.
+          icon = ./. + "/${app.icon.source}";
+          # The launcher icon's one layer at each Android screen density, in pixels.
+          androidIconSizes = {
+            mdpi = 108;
+            hdpi = 162;
+            xhdpi = 216;
+            xxhdpi = 324;
+            xxxhdpi = 432;
+          };
+          # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `kotlin/`,
+          # `res/` with the icon, and `app.properties`.
+          androidInputs = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             lib.concatStrings (
               lib.mapAttrsToList (abi: target: ''
                 mkdir -p $out/jniLibs/${abi}
                 cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
               '') androidTargets
+              ++ lib.mapAttrsToList (
+                density: size:
+                let
+                  pixels = toString size;
+                in
+                ''
+                  mkdir -p $out/res/mipmap-${density}
+                  resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
+                ''
+              ) androidIconSizes
             )
             + ''
               cp -r ${bindings}/kotlin $out/kotlin
+              cp ${appConfig}/app.properties $out/
             ''
           );
 
-          # What Xcode needs of Rust: a static library per target, and `swift/`.
+          # Everything Xcode is handed rather than makes: a static library per target, `swift/`,
+          # `icon.png` at the one size Xcode derives every other from, and `App.xcconfig`.
           # A static library is not linked, so no Apple tool or SDK takes part and Linux can build it too.
           iosTargets = [
             "aarch64-apple-ios"
@@ -225,13 +286,15 @@
               crateType = "staticlib";
               extension = "a";
             };
-          iosCore = pkgs.runCommand "skeleton-ios-core" { } (
+          iosInputs = pkgs.runCommand "skeleton-ios-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             lib.concatMapStrings (target: ''
               mkdir -p $out/${target}
               cp ${iosCoreFor target}/lib/libskeleton_core.a $out/${target}/
             '') iosTargets
             + ''
               cp -r ${bindings}/swift $out/swift
+              cp ${appConfig}/App.xcconfig $out/
+              resvg --width 1024 --height 1024 ${icon} $out/icon.png
             ''
           );
 
@@ -338,19 +401,17 @@
               };
             };
 
-            validate = {
-              runtimeInputs = [ rustToolchain ];
-              steps = [
-                {
-                  name = "clippy";
-                  run = "cargo clippy --workspace --all-targets -- -D warnings";
-                }
-                {
-                  name = "tests";
-                  run = "cargo test --workspace";
-                }
-              ];
-            };
+            # Both steps are derivations of this flake: built in the sandbox, and not built twice.
+            validate.steps = [
+              {
+                name = "clippy";
+                run = "nix build --no-link --print-build-logs .#checks.${system}.clippy";
+              }
+              {
+                name = "tests";
+                run = "nix build --no-link --print-build-logs .#checks.${system}.tests";
+              }
+            ];
 
             # `nix run .#coverage -- --check`: every tracked file is formatted and linted,
             # or is named below with the reason it is not.
@@ -448,8 +509,6 @@
                   ++ [
                     pkgs.just
                     rustToolchain
-                    # Renders the app icon for both platforms.
-                    pkgs.resvg
                   ]
                   ++ lib.optional hasAndroid gradle
                   # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
@@ -485,13 +544,19 @@
             );
         in
         {
-          inherit (project) formatter checks apps;
+          inherit (project) formatter apps;
+
+          checks = project.checks // {
+            inherit clippy tests;
+          };
 
           packages = {
-            ios-core = iosCore;
+            inherit bindings;
+            config = appConfig;
+            ios-inputs = iosInputs;
             gh-pr-artifact = ghPrArtifact;
           }
-          // lib.optionalAttrs hasAndroid { android-core = androidCore; };
+          // lib.optionalAttrs hasAndroid { android-inputs = androidInputs; };
 
           devShells = {
             default = shellFor { };

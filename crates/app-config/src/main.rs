@@ -1,16 +1,22 @@
 //! Prints `app.toml` in the form a platform's build reads, or one value from it.
 
-use std::{env, process::ExitCode};
+use std::{env, path::PathBuf, process::ExitCode};
 
 use app_config::AppConfig;
 
-const USAGE: &str = "usage: app-config <properties | xcconfig | get SECTION.KEY>";
+const USAGE: &str = "usage: app-config [--file PATH] <properties | xcconfig | get SECTION.KEY>";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
 
-    let config = match AppConfig::load(&AppConfig::workspace_path()) {
+    // Built by Nix, this program outlives the workspace it was compiled in, so it is told where the file is.
+    let (path, arguments) = match arguments.as_slice() {
+        ["--file", path, rest @ ..] => (PathBuf::from(path), rest),
+        rest => (AppConfig::workspace_path(), rest),
+    };
+
+    let config = match AppConfig::load(&path) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("{error}");
@@ -18,7 +24,7 @@ fn main() -> ExitCode {
         }
     };
 
-    match arguments.as_slice() {
+    match arguments {
         ["properties"] => print!("{}", config.to_properties()),
         ["xcconfig"] => print!("{}", config.to_xcconfig()),
         ["get", key] => {

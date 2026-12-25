@@ -3,6 +3,9 @@ set working-directory := '..'
 
 import 'common.just'
 
+# This machine, as Nix names it.
+system := arch() + '-' + if os() == 'macos' { 'darwin' } else { os() }
+
 # Reformat the whole repo.
 format *args:
     @nix run .#format -- {{ args }}
@@ -15,35 +18,27 @@ lint *args:
 validate:
     @nix run .#validate
 
-# Lint the Rust code.
-clippy *args:
-    @just in-shell cargo clippy --workspace --all-targets {{ args }} -- -D warnings
+# Lint the Rust code. A derivation of the flake, so it runs in the Nix sandbox.
+clippy:
+    @nix build --no-link --print-build-logs .#checks.{{ system }}.clippy
 
-# Run the core's tests. They need no device, simulator or emulator.
-test *args:
-    @just in-shell cargo test --workspace {{ args }}
+# Run the workspace's tests, the same way. They need no device, simulator or emulator.
+test:
+    @nix build --no-link --print-build-logs .#checks.{{ system }}.tests
 
-# Build the core for the host; the binding generator reads its metadata from this library.
-[private]
-host-library:
-    @just in-shell cargo build --package skeleton-core
+# Generate the Swift and Kotlin bindings into `.tmp/bindings`.
+bindings:
+    @mkdir -p .tmp
+    @nix build .#bindings --out-link .tmp/bindings
 
-# Generate the bindings for LANGUAGE (swift or kotlin) into OUT.
-bindings LANGUAGE OUT: host-library
-    @just in-shell cargo run --quiet --package uniffi-bindgen -- generate \
-        --library "{{ if os() == 'macos' { '.tmp/target/debug/libskeleton_core.dylib' } else { '.tmp/target/debug/libskeleton_core.so' } }}" \
-        --language {{ LANGUAGE }} \
-        --no-format \
-        --out-dir {{ OUT }}
+# Validate `app.toml` and write it out for each platform's build, into `.tmp/config`.
+derived:
+    @mkdir -p .tmp
+    @nix build .#config --out-link .tmp/config
 
 # Print one value from `app.toml`, by its `section.key` name.
-config KEY:
-    @just in-shell cargo run --quiet --package app-config -- get {{ KEY }}
-
-# Render the app icon that `app.toml` names as a square PNG of SIZE pixels at OUT.
-icon SIZE OUT:
-    @mkdir -p "$(dirname {{ OUT }})"
-    @just in-shell resvg --width {{ SIZE }} --height {{ SIZE }} "$(just dev config icon.source)" {{ OUT }}
+config KEY: derived
+    @awk -F= -v key={{ quote(KEY) }} '$1 == key { print substr($0, length(key) + 2); found = 1 } END { exit !found }' .tmp/config/app.properties
 
 # Report which tracked files no formatter, linter or test covers.
 coverage *args:
@@ -57,6 +52,6 @@ outdated *args:
 upgrade-nix *args:
     @nix flake update {{ args }}
 
-# Upgrade the Rust dependencies within their declared requirements.
+# Upgrade the Rust dependencies within their declared requirements. Rewrites `Cargo.lock`, so it needs the network.
 upgrade-cargo *args:
     @just in-shell cargo update {{ args }}

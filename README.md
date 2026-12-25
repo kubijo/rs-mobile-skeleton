@@ -32,8 +32,8 @@ It is an example to structure a real app on, not something to publish. Its ident
 - **`crates/app-config`** parses and validates `app.toml`, and prints it in the form each platform's build reads.
 - **`crates/uniffi-bindgen`** generates the Swift and Kotlin bindings at the same UniFFI version the core is built with.
 - **The flake** builds the Rust core for each platform and generates its bindings, as Nix derivations made with
-  [crane](https://crane.dev): `android-core` and `ios-core`. A change to the core recompiles the core; its dependencies
-  are a derivation of their own and stay cached.
+  [crane](https://crane.dev): `android-inputs` and `ios-inputs`. A change to the core recompiles the core; its
+  dependencies are a derivation of their own and stay cached.
 - **`android/`** is a Gradle project around that core. `just android build` has Nix build the core, then runs Gradle.
 - **`ios/`** holds `project.yml` and the Swift sources. [XcodeGen](https://github.com/yonaskolb/XcodeGen) generates the
   Xcode project from them, and it is never committed. A setting changed in Xcode's own UI is lost at the next
@@ -100,10 +100,11 @@ Two iOS builds from the same commit are therefore only as alike as the two Macs'
 with the Nix shell's environment stripped (`env -i`), so nothing from Nix leaks into them, and nothing of theirs is
 described by Nix.
 
-Two smaller gaps that are not Apple's doing. Gradle, and the packing of the iOS framework, run in the dev shell rather
-than in the Nix sandbox: their inputs are pinned, but nothing stops them reading the host. And the commands for working
-on the core (`just dev test`, `just dev clippy`, `just dev config`) call Cargo in the shell, where it fetches crates
-itself, by the hashes in `Cargo.lock`. What ships in the apps does not come from those.
+Clippy, the tests, the bindings, the icons and the reading of `app.toml` are derivations too; the `just` recipes only
+ask Nix for them. The one command that calls Cargo directly is `just dev upgrade-cargo`, which rewrites `Cargo.lock`.
+
+One gap is not Apple's doing: Gradle runs in the dev shell rather than in the Nix sandbox. Everything it reads is pinned
+and it is offline, but nothing stops it reading the host.
 
 ## Licence
 
