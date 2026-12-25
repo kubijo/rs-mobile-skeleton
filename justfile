@@ -11,3 +11,6 @@ mod android 'just/android.just'
 
 # The SwiftUI shell, on macOS only: `just ios`.
 mod ios 'just/ios.just'
+
+# The wireless lab's reader and its radio bridge: `just lab`.
+mod lab 'just/lab.just'

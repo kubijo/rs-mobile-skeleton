@@ -34,14 +34,14 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       # The recipe listing is itself a recipe, so it is worth knowing it runs.
-      - run: nix develop --command just
-      - run: nix develop --command just dev clippy
-      - run: nix develop --command just dev test
+      - run: nix develop .#lean --command just
+      - run: nix develop .#lean --command just dev clippy
+      - run: nix develop .#lean --command just dev test
       # Both generators run on every push, so a core change that cannot cross the boundary fails here
       # rather than in a platform build.
-      - run: nix develop --command just dev bindings
+      - run: nix develop .#lean --command just dev bindings
       # The iOS half of the core needs nothing of Apple's, so it is built here as well as on the Mac.
-      - run: nix develop --command just ios inputs
+      - run: nix develop .#lean --command just ios inputs
   bridge:
     # The wireless lab's radio bridge, an app for the device that has the radios.
     runs-on: ubuntu-latest
@@ -107,9 +107,9 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix develop --command just ios build
+      - run: nix develop .#lean --command just ios build
       # The app, started on a simulator and walked through everything it does, on video.
-      - run: nix develop --command just ios ui
+      - run: nix develop .#lean --command just ios ui
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

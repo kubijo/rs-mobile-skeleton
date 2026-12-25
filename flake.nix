@@ -604,6 +604,8 @@
               ui ? false,
               emulator ? false,
               lock ? false,
+              # Without it the shell has no Gradle, and so does not fetch the Android libraries.
+              android ? true,
             }:
             let
               sdk = androidSdkFor { inherit emulator; };
@@ -617,7 +619,7 @@
                     pkgs.just
                     rustToolchain
                   ]
-                  ++ lib.optional hasAndroid gradle
+                  ++ lib.optional (hasAndroid && android) gradle
                   # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
                   ++ lib.optional lock gradle2nix.packages.${system}.gradle2nix
                   # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
@@ -625,7 +627,7 @@
                   # Drives either app through `ui/flow.yaml` and records it.
                   ++ lib.optional ui pkgs.maestro;
               }
-              // lib.optionalAttrs hasAndroid {
+              // lib.optionalAttrs (hasAndroid && android) {
                 # `adb`, and the SDK's own commands for creating and starting an emulator.
                 shellHook = ''
                   export PATH="${androidSdk}/platform-tools:${sdk}/bin:$PATH"
@@ -672,7 +674,12 @@
               ui = true;
               emulator = true;
             };
-            ios-ui = shellFor { ui = true; };
+            ios-ui = shellFor {
+              ui = true;
+              android = false;
+            };
+            # For work that touches neither Gradle nor the Android SDK.
+            lean = shellFor { android = false; };
             android-lock = shellFor { lock = true; };
             # For building the radio bridge app: `just lab bridge`.
             flipper = pkgs.mkShell {
