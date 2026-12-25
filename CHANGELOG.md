@@ -15,3 +15,11 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
 - The flake, providing every tool but Xcode, including the Android SDK at the levels `app.toml` names.
 - `nix-tools` formatting and linting, with Kotlin and Swift formatters added through its hooks.
 - `just` recipes and CI for the checks, the tests, the bindings and both platform builds.
+- One app icon for both platforms, rendered from the SVG `app.toml` names.
+- Linters: detekt and Android lint for Kotlin, SwiftLint for Swift, and a coverage audit that fails when a tracked file
+  is neither formatted and linted nor excused by name.
+- `just android run` and `just ios run`, which install and start the app on a device, emulator or simulator.
+- `just android ui` and `just ios ui`: one Maestro flow that walks the app on a headless emulator or simulator and
+  records a video. CI runs both and uploads the recordings.
+- `android/gradle.lock`: every Gradle plugin and library, fetched by Nix. Gradle runs offline against it.
+- `ios.xcode` in `app.toml`: the iOS build stops on any other Xcode, since Nix cannot provide one.

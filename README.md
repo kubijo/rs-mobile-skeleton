@@ -7,15 +7,18 @@ It is an example to structure a real app on, not something to publish. Its ident
 
 ## Status
 
-| Part                                | State                                         |
-| ----------------------------------- | --------------------------------------------- |
-| `app.toml`, read and validated      | Works, tested                                 |
-| Core state machine                  | Works, tested                                 |
-| Swift and Kotlin binding generation | Works                                         |
-| Android shell                       | Builds in CI; never run on a device           |
-| iOS shell                           | Builds in CI for the simulator; never run     |
-| Signed iOS build                    | Settings in place, never tried                |
-| Shared app icon                     | Not started; both apps use the system default |
+| Part                                | State                                        |
+| ----------------------------------- | -------------------------------------------- |
+| `app.toml`, read and validated      | Works, tested                                |
+| Core state machine                  | Works, tested                                |
+| Swift and Kotlin binding generation | Works                                        |
+| Android shell                       | Builds in CI; walked on an emulator there    |
+| iOS shell                           | Builds in CI; started on a simulator there   |
+| Recorded UI walk, Android           | Passes in CI and uploads a video             |
+| Recorded UI walk, iOS               | Starts the app in CI; not yet seen to finish |
+| Either app on a real device         | Never tried                                  |
+| Signed iOS build                    | Settings in place, never tried               |
+| Shared app icon                     | Built into both apps; never looked at        |
 
 ## How it fits together
 
