@@ -69,6 +69,8 @@ pub struct Ios {
     pub deployment_target: String,
     /// The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
     pub development_team: String,
+    /// Whether to sign in the card emulation entitlement, which Apple grants on application.
+    pub card_emulation: bool,
     /// The Xcode the app is built with, as `major` or `major.minor`.
     pub xcode: String,
 }
@@ -149,6 +151,7 @@ impl AppConfig {
             ("android.build_tools", self.android.build_tools.clone()),
             ("ios.deployment_target", self.ios.deployment_target.clone()),
             ("ios.development_team", self.ios.development_team.clone()),
+            ("ios.card_emulation", self.ios.card_emulation.to_string()),
             ("ios.xcode", self.ios.xcode.clone()),
             ("icon.source", self.icon.source.clone()),
         ]
@@ -345,6 +348,7 @@ build_tools = "36.0.0"
 [ios]
 deployment_target = "17.0"
 development_team = ""
+card_emulation = false
 xcode = "26"
 
 [icon]
@@ -453,7 +457,7 @@ source = "assets/icon.svg"
             properties.contains("\nandroid.build_tools=36.0.0\n"),
             "{properties}"
         );
-        assert_eq!(properties.lines().count(), 12);
+        assert_eq!(properties.lines().count(), 13);
     }
 
     #[test]

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <!-- Card emulation, which Apple grants on application. Signed in only when `app.toml` sets `ios.card_emulation`. -->
+    <key>com.apple.developer.nfc.hce</key>
+    <true/>
+    <!-- The application a reader selects; the build takes it from the protocol crate. -->
+    <key>com.apple.developer.nfc.hce.iso7816.select-identifier-prefixes</key>
+    <array>
+      <string>$(LAB_APPLICATION)</string>
+    </array>
+  </dict>
+</plist>

@@ -38,6 +38,14 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
+        # What iOS shows when the wireless lab first asks for each of these.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The wireless lab scans for test readers and connects to them.
+        INFOPLIST_KEY_NSMotionUsageDescription: The wireless lab shows how the phone is moving.
+        # Card emulation needs an entitlement Apple grants on application, so `app.toml` decides
+        # whether it is signed in: the setting below resolves to one of the two that follow it.
+        CODE_SIGN_ENTITLEMENTS: $(ENTITLEMENTS_$(IOS_CARD_EMULATION))
+        ENTITLEMENTS_true: CardEmulation.entitlements
+        ENTITLEMENTS_false: ""
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UILaunchScreen_Generation: true
 # Named here so a command-line build finds it without Xcode having opened the project first.

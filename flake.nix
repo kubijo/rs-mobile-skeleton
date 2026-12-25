@@ -364,6 +364,8 @@
                 "LICENSE-MIT"
                 # Gradle's own format; no formatter here reads it.
                 "gradle.properties"
+                # Apple's property list, which Xcode reads as it is.
+                "*.entitlements"
               ];
               # nixpkgs' rustfmt would drag in a second toolchain beside the pinned one.
               rust = {
@@ -486,6 +488,7 @@
                   includes = [
                     ".editorconfig"
                     "gradle.properties"
+                    "*.entitlements"
                   ];
                   reason = "No formatter or linter here reads these formats";
                 }

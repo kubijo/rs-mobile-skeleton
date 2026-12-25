@@ -29,6 +29,9 @@ build_tools = "36.0.0"
 deployment_target = "17.0"
 # The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
 development_team = ""
+# Sign in the entitlement that lets the wireless lab play an NFC card. Apple grants it on
+# application, to organisations in the European Economic Area; without the grant, signing fails.
+card_emulation = false
 # The Xcode the app is built with, as `major` or `major.minor`. Nix cannot install Xcode,
 # so the build refuses any other version instead.
 xcode = "26"
