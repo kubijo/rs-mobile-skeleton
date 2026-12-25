@@ -15,10 +15,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      # Temporary: the lock was not creatable where the repository was scaffolded.
-      # Remove both steps once `flake.lock` is committed.
-      - run: nix flake lock
-      - run: cat flake.lock
       # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
       - run: nix flake check -L
   core:
