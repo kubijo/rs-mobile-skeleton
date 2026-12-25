@@ -58,6 +58,10 @@
           };
           androidSdk = "${android.androidsdk}/libexec/android-sdk";
 
+          # Packaged for fewer systems than the rest; where it is missing, Swift goes unformatted
+          # rather than the whole formatter failing to evaluate.
+          hasSwiftFormat = lib.meta.availableOn pkgs.stdenv.hostPlatform toolPkgs.swiftformat;
+
           project = nix-tools.lib.configure {
             inherit system;
             src = self;
@@ -70,22 +74,32 @@
                 "LICENSE-MIT"
                 # Gradle's own format; no formatter here reads it.
                 "gradle.properties"
-              ];
+              ]
+              ++ lib.optional (!hasSwiftFormat) "*.swift";
               # nixpkgs' rustfmt would drag in a second toolchain beside the pinned one.
               rust = {
                 exe = lib.getExe' rustToolchain "rustfmt";
                 configFile = ./rustfmt.toml;
               };
               xml = true;
-              # nix-tools has no Kotlin entry.
-              extraFormatters.kotlin = {
-                command = lib.getExe toolPkgs.ktfmt;
-                options = [ "--kotlinlang-style" ];
-                includes = [
-                  "*.kt"
-                  "*.kts"
-                ];
-                cacheInputs = [ ];
+              # nix-tools has no Kotlin or Swift entry.
+              extraFormatters = {
+                kotlin = {
+                  command = lib.getExe toolPkgs.ktfmt;
+                  options = [ "--kotlinlang-style" ];
+                  includes = [
+                    "*.kt"
+                    "*.kts"
+                  ];
+                  cacheInputs = [ ];
+                };
+              }
+              // lib.optionalAttrs hasSwiftFormat {
+                swift = {
+                  command = lib.getExe toolPkgs.swiftformat;
+                  includes = [ "*.swift" ];
+                  cacheInputs = [ ];
+                };
               };
             };
 
@@ -114,7 +128,9 @@
                 ++ lib.optionals hasAndroid [
                   pkgs.cargo-ndk
                   pkgs.gradle_8
-                ];
+                ]
+                # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
+                ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.xcodegen;
             }
             // lib.optionalAttrs hasAndroid {
               ANDROID_HOME = androidSdk;

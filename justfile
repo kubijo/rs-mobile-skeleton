@@ -8,3 +8,6 @@ mod dev 'just/dev.just'
 
 # The Compose shell: `just android`.
 mod android 'just/android.just'
+
+# The SwiftUI shell, on macOS only: `just ios`.
+mod ios 'just/ios.just'

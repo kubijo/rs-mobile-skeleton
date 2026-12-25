@@ -21,3 +21,7 @@ target/
 android/.gradle/
 android/**/build/
 android/local.properties
+
+# The generated Xcode project and everything generated for it
+ios/App.xcodeproj/
+ios/Generated/
