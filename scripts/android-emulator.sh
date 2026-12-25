@@ -31,10 +31,25 @@ nohup "$ANDROID_HOME/emulator/emulator" -avd "$name" \
 
 adb wait-for-device
 
+# Booted is not yet usable: for a while afterwards the device still drops off `adb` and
+# refuses to start apps. It counts as ready once it has answered as booted, with its boot
+# animation over and its package manager up, ten times running.
+ready() {
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
+        [ "$(adb shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" = stopped ] &&
+        adb shell pm path android >/dev/null 2>&1
+}
+
 # Five minutes: a cold boot without a graphics card is slow, but not that slow.
+steady=0
 for _ in $(seq 150); do
-    if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then
-        exit 0
+    if ready; then
+        steady=$((steady + 1))
+        if [ "$steady" -ge 10 ]; then
+            exit 0
+        fi
+    else
+        steady=0
     fi
     sleep 2
 done
