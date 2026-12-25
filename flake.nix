@@ -118,6 +118,8 @@
             }
             // lib.optionalAttrs hasAndroid {
               ANDROID_HOME = androidSdk;
+              # Deprecated, but a host that still sets it to another SDK stops the build.
+              ANDROID_SDK_ROOT = androidSdk;
               # cargo-ndk finds the cross-compilers here.
               ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
               GRADLE_OPTS = lib.concatStringsSep " " [
