@@ -1,5 +1,6 @@
-# The one source for what the platforms share: naming, identifiers and versions.
-# The Rust core reads it at build time; the platform projects derive their settings from it.
+# The one source for what the platforms share: naming, identifiers, versions and platform levels.
+# The Rust core reads it at build time, the flake installs the SDK it names,
+# and the platform projects derive their settings from it.
 # Nothing here is restated anywhere else in the repository.
 
 [app]
@@ -12,3 +13,19 @@ id = "com.example.skeleton"
 version = "0.1.0"
 # Counts up with every build handed to a device or a store.
 build = 1
+
+[android]
+# The oldest Android the app installs on. Not below 26: the generated Kotlin bindings use java.time.
+min_sdk = 26
+# The Android whose behaviour the app is written for.
+target_sdk = 36
+# The Android whose APIs the app is compiled against. The flake installs this platform.
+compile_sdk = 36
+# The SDK build tools. The flake installs this version.
+build_tools = "36.0.0"
+
+[ios]
+# The oldest iOS the app installs on.
+deployment_target = "17.0"
+# The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
+development_team = ""

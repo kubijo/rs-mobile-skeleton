@@ -1,14 +1,14 @@
 //! The app's state and logic, shared by every platform shell.
 //!
 //! A shell holds one [`Core`], sends it an [`Event`] whenever something happens, draws the
-//! [`ViewModel`] it gets back and performs the [`Effect`]s. The core itself does no I/O, which is
+//! [`ViewState`] it gets back and performs the [`Effect`]s. The core itself does no I/O, which is
 //! what lets the whole of it be tested on a development machine with `cargo test`.
 
 mod machine;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-pub use machine::{Effect, Event, LockState, Machine, RELOCK_AFTER, Step, TimerId, ViewModel};
+pub use machine::{Effect, Event, LockState, Machine, RELOCK_AFTER, Step, TimerId, ViewState};
 
 uniffi::setup_scaffolding!();
 
@@ -52,7 +52,7 @@ impl Core {
 
     /// What to show right now.
     #[must_use]
-    pub fn view(&self) -> ViewModel {
+    pub fn view(&self) -> ViewState {
         self.machine().view()
     }
 
@@ -91,7 +91,7 @@ mod tests {
         let core = Core::new();
         let step = core.handle(Event::ToggleRequested);
         assert_eq!(step.view, core.view());
-        assert_eq!(step.view.state, LockState::Unlocked);
+        assert_eq!(step.view.lock, LockState::Unlocked);
         assert_eq!(step.effects.len(), 1);
     }
 }

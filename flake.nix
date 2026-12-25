@@ -18,7 +18,11 @@
       rust-overlay,
     }:
     let
+      inherit (builtins) fromTOML readFile toString;
       inherit (nixpkgs) lib;
+
+      # The flake installs the Android SDK that `app.toml` names, so Gradle and Nix cannot disagree.
+      app = fromTOML (readFile ./app.toml);
 
       # x86_64-darwin is absent because nixpkgs 26.11 dropped it.
       systems = [
@@ -33,9 +37,26 @@
           pkgs = import nixpkgs {
             inherit system;
             overlays = [ rust-overlay.overlays.default ];
+            config = {
+              # The Android SDK is the one unfree thing this flake asks for,
+              # and Google's licence comes with it.
+              allowUnfree = true;
+              android_sdk.accept_license = true;
+            };
           };
+          toolPkgs = nix-tools.lib.toolPkgsFor system;
+
           # The one toolchain, with the phone targets `rust-toolchain.toml` lists.
           rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+
+          # Google ships no SDK build tools for Linux on ARM.
+          hasAndroid = system != "aarch64-linux";
+          android = pkgs.androidenv.composeAndroidPackages {
+            platformVersions = [ (toString app.android.compile_sdk) ];
+            buildToolsVersions = [ app.android.build_tools ];
+            includeNDK = true;
+          };
+          androidSdk = "${android.androidsdk}/libexec/android-sdk";
 
           project = nix-tools.lib.configure {
             inherit system;
@@ -47,13 +68,28 @@
                 # Kept as received.
                 "LICENSE-APACHE"
                 "LICENSE-MIT"
+                # Gradle's own format; no formatter here reads it.
+                "gradle.properties"
               ];
               # nixpkgs' rustfmt would drag in a second toolchain beside the pinned one.
               rust = {
                 exe = lib.getExe' rustToolchain "rustfmt";
                 configFile = ./rustfmt.toml;
               };
+              xml = true;
+              # nix-tools has no Kotlin entry.
+              extraFormatters.kotlin = {
+                command = lib.getExe toolPkgs.ktfmt;
+                options = [ "--kotlinlang-style" ];
+                includes = [
+                  "*.kt"
+                  "*.kts"
+                ];
+                cacheInputs = [ ];
+              };
             };
+
+            lint.xml = true;
 
             validate = {
               runtimeInputs = [ rustToolchain ];
@@ -67,12 +103,28 @@
         {
           inherit (project) formatter checks apps;
 
-          devShell = pkgs.mkShell {
-            packages = project.packages ++ [
-              pkgs.just
-              rustToolchain
-            ];
-          };
+          devShell = pkgs.mkShell (
+            {
+              packages =
+                project.packages
+                ++ [
+                  pkgs.just
+                  rustToolchain
+                ]
+                ++ lib.optionals hasAndroid [
+                  pkgs.cargo-ndk
+                  pkgs.gradle_8
+                ];
+            }
+            // lib.optionalAttrs hasAndroid {
+              ANDROID_HOME = androidSdk;
+              # cargo-ndk finds the cross-compilers here.
+              ANDROID_NDK_HOME = "${androidSdk}/ndk-bundle";
+              # The SDK is read-only and complete: the build must take aapt2 from it
+              # rather than download another.
+              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/build-tools/${app.android.build_tools}/aapt2";
+            }
+          );
         }
       );
 

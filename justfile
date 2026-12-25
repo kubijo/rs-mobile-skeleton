@@ -5,3 +5,6 @@ import 'just/common.just'
 
 # Checks, formatting, tests and generated bindings: `just dev`.
 mod dev 'just/dev.just'
+
+# The Compose shell: `just android`.
+mod android 'just/android.just'

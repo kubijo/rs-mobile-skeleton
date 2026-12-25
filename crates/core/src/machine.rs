@@ -42,8 +42,8 @@ pub enum LockState {
 
 /// Everything a shell needs to draw the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct ViewModel {
-    pub state: LockState,
+pub struct ViewState {
+    pub lock: LockState,
     /// How many times the lock has been opened since the app started.
     pub unlock_count: u32,
     /// While unlocked, how long the lock stays open in total.
@@ -53,7 +53,7 @@ pub struct ViewModel {
 /// The outcome of one event: what to show now, and what to do next.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Step {
-    pub view: ViewModel,
+    pub view: ViewState,
     pub effects: Vec<Effect>,
 }
 
@@ -67,10 +67,10 @@ pub struct Machine {
 
 impl Machine {
     #[must_use]
-    pub fn view(&self) -> ViewModel {
+    pub fn view(&self) -> ViewState {
         let unlocked = self.pending_relock.is_some();
-        ViewModel {
-            state: if unlocked {
+        ViewState {
+            lock: if unlocked {
                 LockState::Unlocked
             } else {
                 LockState::Locked
@@ -131,8 +131,8 @@ mod tests {
         let machine = Machine::default();
         assert_eq!(
             machine.view(),
-            ViewModel {
-                state: LockState::Locked,
+            ViewState {
+                lock: LockState::Locked,
                 unlock_count: 0,
                 relocks_after: None
             }
@@ -145,8 +145,8 @@ mod tests {
         started_timer(&machine.handle(Event::ToggleRequested));
         assert_eq!(
             machine.view(),
-            ViewModel {
-                state: LockState::Unlocked,
+            ViewState {
+                lock: LockState::Unlocked,
                 unlock_count: 1,
                 relocks_after: Some(RELOCK_AFTER)
             }
@@ -158,7 +158,7 @@ mod tests {
         let mut machine = Machine::default();
         let id = started_timer(&machine.handle(Event::ToggleRequested));
         assert_eq!(machine.handle(Event::TimerFired { id }), []);
-        assert_eq!(machine.view().state, LockState::Locked);
+        assert_eq!(machine.view().lock, LockState::Locked);
         assert_eq!(machine.view().unlock_count, 1);
     }
 
@@ -170,7 +170,7 @@ mod tests {
             machine.handle(Event::ToggleRequested),
             [Effect::CancelTimer { id }]
         );
-        assert_eq!(machine.view().state, LockState::Locked);
+        assert_eq!(machine.view().lock, LockState::Locked);
     }
 
     #[test]
@@ -182,10 +182,10 @@ mod tests {
         assert_ne!(first, second);
 
         machine.handle(Event::TimerFired { id: first });
-        assert_eq!(machine.view().state, LockState::Unlocked);
+        assert_eq!(machine.view().lock, LockState::Unlocked);
 
         machine.handle(Event::TimerFired { id: second });
-        assert_eq!(machine.view().state, LockState::Locked);
+        assert_eq!(machine.view().lock, LockState::Locked);
         assert_eq!(machine.view().unlock_count, 2);
     }
 
@@ -193,6 +193,6 @@ mod tests {
     fn a_timer_firing_while_locked_changes_nothing() {
         let mut machine = Machine::default();
         assert_eq!(machine.handle(Event::TimerFired { id: TimerId(99) }), []);
-        assert_eq!(machine.view().state, LockState::Locked);
+        assert_eq!(machine.view().lock, LockState::Locked);
     }
 }

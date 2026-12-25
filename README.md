@@ -19,7 +19,7 @@ It is an example to structure a real app on, not something to publish. Its ident
 
 - **`app.toml`** is the one source for the name, identifier, version and build number. The core reads it at build time,
   and the platform projects derive their settings from it. Nothing in it is restated elsewhere.
-- **`crates/core`** holds all state and logic and does no I/O. A shell sends it an event, draws the view model it gets
+- **`crates/core`** holds all state and logic and does no I/O. A shell sends it an event, draws the view state it gets
   back and performs the effects it asks for, then reports their results as further events. The example is a lock that
   opens on request and closes again on its own: closing later needs a timer, timers belong to the platform, so the core
   asks for one and waits to be told it fired.

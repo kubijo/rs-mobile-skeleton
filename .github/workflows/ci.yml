@@ -1,7 +1,8 @@
 name: CI
 on:
+  # A branch is built through its pull request; building its pushes too would run everything twice.
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,6 +18,11 @@ jobs:
             experimental-features = nix-command flakes
       # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
       - run: nix flake check -L
+      # The check only names the files a formatter would change; this shows the change itself.
+      - if: failure()
+        run: nix fmt
+      - if: failure()
+        run: git diff
   core:
     runs-on: ubuntu-latest
     steps:
@@ -25,9 +31,25 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+      # The recipe listing is itself a recipe, so it is worth knowing it runs.
+      - run: nix develop --command just
       - run: nix develop --command just dev clippy
       - run: nix develop --command just dev test
       # Both generators run on every push, so a core change that cannot cross the boundary fails here
       # rather than in a platform build.
       - run: nix develop --command just dev bindings swift .tmp/bindings/swift
       - run: nix develop --command just dev bindings kotlin .tmp/bindings/kotlin
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: nix develop --command just android build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
