@@ -16,6 +16,8 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+      # Which tracked files no formatter or linter covers.
+      - run: nix run .#coverage
       # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
       - run: nix flake check -L
       # The check only names the files a formatter would change; this shows the change itself.
@@ -23,8 +25,6 @@ jobs:
         run: nix fmt
       - if: failure()
         run: git diff
-      # Which tracked files no formatter or linter covers.
-      - run: nix develop --command just dev coverage
   core:
     runs-on: ubuntu-latest
     steps:

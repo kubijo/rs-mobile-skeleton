@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+  <issue id="all">
+    <!-- The generated bindings are UniFFI's code, not this project's to fix. -->
+    <ignore regexp=".*/build/rust/.*"/>
+  </issue>
+</lint>

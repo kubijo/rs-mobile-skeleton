@@ -53,6 +53,12 @@ android {
 
     buildFeatures { compose = true }
 
+    lint {
+        lintConfig = file("lint.xml")
+        // Findings go to the console, where a headless build can show them.
+        textReport = true
+    }
+
     sourceSets {
         named("main") {
             jniLibs.srcDir(rustLibraries)
