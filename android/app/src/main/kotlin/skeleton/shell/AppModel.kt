@@ -34,13 +34,11 @@ class AppModel : ViewModel() {
 
     private fun perform(effect: Effect) {
         when (effect) {
-            is Effect.StartTimer ->
-                timers[effect.id] =
-                    viewModelScope.launch {
-                        delay(effect.after.toMillis())
-                        timers.remove(effect.id)
-                        send(Event.TimerFired(effect.id))
-                    }
+            is Effect.StartTimer -> timers[effect.id] = viewModelScope.launch {
+                    delay(effect.after.toMillis())
+                    timers.remove(effect.id)
+                    send(Event.TimerFired(effect.id))
+                }
             is Effect.CancelTimer -> timers.remove(effect.id)?.cancel()
         }
     }

@@ -113,7 +113,8 @@
                 ]
                 ++ lib.optionals hasAndroid [
                   pkgs.cargo-ndk
-                  pkgs.gradle_8
+                  # Gradle 8 cannot compile its build scripts on nixpkgs' default Java.
+                  (pkgs.gradle_8.override { java = pkgs.jdk21; })
                 ];
             }
             // lib.optionalAttrs hasAndroid {
