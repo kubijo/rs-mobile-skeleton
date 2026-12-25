@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card the phone plays over NFC. A template: the flake puts the application identifier in,
+     read from the protocol crate, and hands Gradle the result as `res/xml/lab_card.xml`. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android" android:description="@string/lab_card" android:requireDeviceUnlock="false">
+  <aid-group android:description="@string/lab_card" android:category="other">
+    <aid-filter android:name="@APPLICATION@"/>
+  </aid-group>
+</host-apdu-service>

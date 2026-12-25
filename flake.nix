@@ -287,16 +287,7 @@
               # Which NFC application the phone answers for when it plays a card.
               application=$(sed -n 's/^application=//p' ${labIdentifiers})
               mkdir -p $out/res/xml
-              cat > $out/res/xml/lab_card.xml <<EOF
-              <?xml version="1.0" encoding="utf-8"?>
-              <host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
-                  android:description="@string/lab_card"
-                  android:requireDeviceUnlock="false">
-                <aid-group android:description="@string/lab_card" android:category="other">
-                  <aid-filter android:name="$application"/>
-                </aid-group>
-              </host-apdu-service>
-              EOF
+              sed "s/@APPLICATION@/$application/" ${./android/lab-card.xml} > $out/res/xml/lab_card.xml
             ''
           );
 
