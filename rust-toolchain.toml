@@ -1,0 +1,18 @@
+# Repo-wide Rust toolchain (rustup-standard).
+# The Nix flake reads this same file via oxalica's rust-overlay,
+# so `nix develop` and a local `rustup` resolve an identical toolchain.
+[toolchain]
+# A version rather than `stable`, so a release lands
+# as a deliberate bump, not on the day it ships.
+channel = "1.101.0"
+profile = "minimal"
+components = ["rustfmt", "clippy", "rust-src"]
+# The phones and their simulators; the host's own target comes with the toolchain.
+targets = [
+    # iOS: devices, and the simulator on Apple Silicon.
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    # Android: devices, and the emulator on x86_64 hosts.
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+]

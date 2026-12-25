@@ -1,0 +1,14 @@
+# The one source for what the platforms share: naming, identifiers and versions.
+# The Rust core reads it at build time; the platform projects derive their settings from it.
+# Nothing here is restated anywhere else in the repository.
+
+[app]
+# Shown under the icon and in the app's own UI.
+name = "Skeleton"
+# The iOS bundle identifier and the Android application ID.
+# `com.example` cannot be published to a store, which suits an example.
+id = "com.example.skeleton"
+# The version users see.
+version = "0.1.0"
+# Counts up with every build handed to a device or a store.
+build = 1

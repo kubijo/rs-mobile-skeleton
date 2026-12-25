@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/app-config", "crates/core", "crates/uniffi-bindgen"]
+
+[workspace.package]
+# The app's version lives in `app.toml`; these crates are never published, so theirs stays at zero.
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kubijo/rs-mobile-skeleton"
+
+[workspace.dependencies]
+# One version for the runtime, the build-time scaffolding and the binding generator:
+# bindings from one version do not load a library built with another.
+uniffi = "0.33"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+# The library ships inside two apps; size matters more than the last few percent of speed.
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

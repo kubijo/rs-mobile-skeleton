@@ -1,0 +1,18 @@
+# Build artifacts
+result**
+target/
+
+# Everything generated: builds, bindings, derived config, tool caches
+.tmp/
+
+# AI
+.claude/*.local.*
+
+# IDE
+.idea
+.direnv
+
+# Misc artifacts
+.DS_Store
+*.log
+*~

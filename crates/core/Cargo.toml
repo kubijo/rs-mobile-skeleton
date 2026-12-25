@@ -1,0 +1,21 @@
+[package]
+name = "skeleton-core"
+description = "The app's state and logic, shared by every platform shell."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+# `lib` for the tests and the binding generator, `staticlib` for iOS, `cdylib` for Android.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+uniffi = { workspace = true }
+
+[build-dependencies]
+app-config = { path = "../app-config" }
+
+[lints]
+workspace = true

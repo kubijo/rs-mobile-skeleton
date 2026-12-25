@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # Temporary: the lock was not creatable where the repository was scaffolded.
+      # Remove this step and the upload once `flake.lock` is committed.
+      - run: nix flake lock
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flake-lock
+          path: flake.lock
+      # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
+      - run: nix flake check -L
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: nix develop --command just dev clippy
+      - run: nix develop --command just dev test
+      # Both generators run on every push, so a core change that cannot cross the boundary fails here
+      # rather than in a platform build.
+      - run: nix develop --command just dev bindings swift .tmp/bindings/swift
+      - run: nix develop --command just dev bindings kotlin .tmp/bindings/kotlin
