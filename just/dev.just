@@ -36,6 +36,23 @@ bindings LANGUAGE OUT: host-library
         --no-format \
         --out-dir {{ OUT }}
 
+# Print one value from `app.toml`, by its `section.key` name.
+config KEY:
+    @just in-shell cargo run --quiet --package app-config -- get {{ KEY }}
+
+# Render the app icon that `app.toml` names as a square PNG of SIZE pixels at OUT.
+icon SIZE OUT:
+    @mkdir -p "$(dirname {{ OUT }})"
+    @just in-shell resvg --width {{ SIZE }} --height {{ SIZE }} "$(just dev config icon.source)" {{ OUT }}
+
+# Report which tracked files no formatter, linter or test covers.
+coverage *args:
+    @nix run .#coverage -- {{ args }}
+
+# Report newer versions of the Nix inputs, the Rust dependencies and the CI actions. Needs the network.
+outdated *args:
+    @nix run .#outdated -- {{ args }}
+
 # Upgrade the Nix inputs.
 upgrade-nix *args:
     @nix flake update {{ args }}

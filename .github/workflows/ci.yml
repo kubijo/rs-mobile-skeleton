@@ -23,6 +23,8 @@ jobs:
         run: nix fmt
       - if: failure()
         run: git diff
+      # Which tracked files no formatter or linter covers.
+      - run: nix develop --command just dev coverage
   core:
     runs-on: ubuntu-latest
     steps:
@@ -48,6 +50,7 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - run: nix develop --command just android build
+      - run: nix develop --command just android lint
       - uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk

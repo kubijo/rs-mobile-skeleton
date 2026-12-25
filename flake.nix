@@ -58,13 +58,11 @@
           };
           androidSdk = "${android.androidsdk}/libexec/android-sdk";
 
-          # Packaged for fewer systems than the rest; where it is missing, Swift goes unformatted
-          # rather than the whole formatter failing to evaluate.
-          hasSwiftFormat = lib.meta.availableOn pkgs.stdenv.hostPlatform toolPkgs.swiftformat;
-
           project = nix-tools.lib.configure {
             inherit system;
             src = self;
+            # The SVG formatter runs on it; nothing else here does.
+            nodejs = pkgs.nodejs_24;
 
             format = {
               # `onUnmatched = "fatal"`, so whatever no formatter claims has to be named here.
@@ -74,14 +72,15 @@
                 "LICENSE-MIT"
                 # Gradle's own format; no formatter here reads it.
                 "gradle.properties"
-              ]
-              ++ lib.optional (!hasSwiftFormat) "*.swift";
+              ];
               # nixpkgs' rustfmt would drag in a second toolchain beside the pinned one.
               rust = {
                 exe = lib.getExe' rustToolchain "rustfmt";
                 configFile = ./rustfmt.toml;
               };
               xml = true;
+              svg = true;
+              ignoreFile.patterns = [ "**/.gitignore" ];
               # nix-tools has no Kotlin or Swift entry.
               extraFormatters = {
                 kotlin = {
@@ -93,8 +92,6 @@
                   ];
                   cacheInputs = [ ];
                 };
-              }
-              // lib.optionalAttrs hasSwiftFormat {
                 swift = {
                   command = lib.getExe' toolPkgs.swiftformat "swiftformat";
                   includes = [ "*.swift" ];
@@ -103,14 +100,55 @@
               };
             };
 
-            lint.xml = true;
+            lint = {
+              xml = true;
+              # Every relative link in the Markdown must lead to a file.
+              links = true;
+              extraCheckers.swift = {
+                command = lib.getExe toolPkgs.swiftlint;
+                options = [
+                  "lint"
+                  "--strict"
+                  "--quiet"
+                  # The cache would be written under a home directory a sandbox does not have.
+                  "--no-cache"
+                  "--config"
+                  "${./ios/swiftlint.yml}"
+                ];
+                includes = [ "*.swift" ];
+                batch = true;
+              };
+              # detekt reads a source tree rather than a list of files, so it runs once for the project.
+              extraProjectCheckers.kotlin = {
+                command = lib.getExe toolPkgs.detekt;
+                options = [
+                  "--input"
+                  "android"
+                  "--build-upon-default-config"
+                  "--config"
+                  "${./android/detekt.yml}"
+                ];
+              };
+            };
 
             validate = {
               runtimeInputs = [ rustToolchain ];
               steps = [
-                "cargo clippy --workspace --all-targets -- -D warnings"
-                "cargo test --workspace"
+                {
+                  name = "clippy";
+                  run = "cargo clippy --workspace --all-targets -- -D warnings";
+                }
+                {
+                  name = "tests";
+                  run = "cargo test --workspace";
+                }
               ];
+            };
+
+            # `nix run .#outdated`: newer Nix inputs, Rust dependencies and CI actions.
+            outdated = {
+              cargo = true;
+              githubActions = true;
             };
           };
         in
@@ -124,6 +162,8 @@
                 ++ [
                   pkgs.just
                   rustToolchain
+                  # Renders the app icon for both platforms.
+                  pkgs.resvg
                 ]
                 ++ lib.optionals hasAndroid [
                   pkgs.cargo-ndk
@@ -133,6 +173,10 @@
                 ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.xcodegen;
             }
             // lib.optionalAttrs hasAndroid {
+              # `adb`, for installing and starting the app.
+              shellHook = ''
+                export PATH="${androidSdk}/platform-tools:$PATH"
+              '';
               ANDROID_HOME = androidSdk;
               # Deprecated, but a host that still sets it to another SDK stops the build.
               ANDROID_SDK_ROOT = androidSdk;

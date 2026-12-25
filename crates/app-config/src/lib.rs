@@ -21,6 +21,16 @@ pub struct AppConfig {
     pub app: App,
     pub android: Android,
     pub ios: Ios,
+    pub icon: Icon,
+}
+
+/// The app icon. Each platform's build renders it at the sizes it needs.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Icon {
+    /// The SVG to render, as a path from the repository root. Square, and opaque edge to edge:
+    /// each platform cuts its own shape out of it.
+    pub source: String,
 }
 
 /// What identifies the app on every platform.
@@ -119,6 +129,7 @@ impl AppConfig {
         config.app.validate()?;
         config.android.validate()?;
         config.ios.validate()?;
+        config.icon.validate()?;
         Ok(config)
     }
 
@@ -136,7 +147,16 @@ impl AppConfig {
             ("android.build_tools", self.android.build_tools.clone()),
             ("ios.deployment_target", self.ios.deployment_target.clone()),
             ("ios.development_team", self.ios.development_team.clone()),
+            ("icon.source", self.icon.source.clone()),
         ]
+    }
+
+    /// The value under one `section.key` name.
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.entries()
+            .into_iter()
+            .find_map(|(name, value)| (name == key).then_some(value))
     }
 
     /// `section.key=value` lines, which Gradle reads.
@@ -212,6 +232,26 @@ impl Android {
                 "android.build_tools",
                 "must be three dot-separated numbers",
             ));
+        }
+        Ok(())
+    }
+}
+
+impl Icon {
+    fn validate(&self) -> Result<(), Error> {
+        let path = Path::new(&self.source);
+        let inside = path.is_relative()
+            && path
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if !inside || !is_single_line(&self.source) {
+            return Err(invalid(
+                "icon.source",
+                "must be a path inside the repository, from its root",
+            ));
+        }
+        if path.extension().is_none_or(|extension| extension != "svg") {
+            return Err(invalid("icon.source", "must be an SVG file"));
         }
         Ok(())
     }
@@ -296,6 +336,9 @@ build_tools = "36.0.0"
 [ios]
 deployment_target = "17.0"
 development_team = ""
+
+[icon]
+source = "assets/icon.svg"
 "#;
 
     /// The valid file with one line replaced.
@@ -397,7 +440,7 @@ development_team = ""
             properties.contains("\nandroid.build_tools=36.0.0\n"),
             "{properties}"
         );
-        assert_eq!(properties.lines().count(), 10);
+        assert_eq!(properties.lines().count(), 11);
     }
 
     #[test]
@@ -412,8 +455,38 @@ development_team = ""
             "{xcconfig}"
         );
         assert!(
-            xcconfig.ends_with("IOS_DEVELOPMENT_TEAM = \n"),
+            xcconfig.contains("\nIOS_DEVELOPMENT_TEAM = \n"),
             "{xcconfig}"
         );
+    }
+
+    #[test]
+    fn one_value_can_be_asked_for_by_name() {
+        let config = AppConfig::parse(VALID).expect("valid");
+        assert_eq!(
+            config.get("app.id").as_deref(),
+            Some("com.example.skeleton")
+        );
+        assert_eq!(
+            config.get("icon.source").as_deref(),
+            Some("assets/icon.svg")
+        );
+        assert_eq!(config.get("app.nope"), None);
+    }
+
+    #[test]
+    fn the_icon_must_be_an_svg_inside_the_repository() {
+        for source in ["/etc/icon.svg", "../icon.svg", "assets/../../icon.svg", ""] {
+            let result = with(
+                r#"source = "assets/icon.svg""#,
+                &format!("source = {source:?}"),
+            );
+            assert_eq!(rejected_field(result), "icon.source", "{source}");
+        }
+        let result = with(
+            r#"source = "assets/icon.svg""#,
+            r#"source = "assets/icon.png""#,
+        );
+        assert_eq!(rejected_field(result), "icon.source");
     }
 }

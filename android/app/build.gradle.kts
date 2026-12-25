@@ -27,6 +27,7 @@ val rustTargets = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86
 
 val rustLibraries = layout.buildDirectory.dir("rust/jniLibs")
 val rustBindings = layout.buildDirectory.dir("rust/kotlin")
+val iconResources = layout.buildDirectory.dir("icon/res")
 
 android {
     // Where the generated `R` class and the shell's own code live. Not the app's identity:
@@ -56,6 +57,7 @@ android {
         named("main") {
             jniLibs.srcDir(rustLibraries)
             java.srcDir(rustBindings)
+            res.srcDir(iconResources)
         }
     }
 }
@@ -84,7 +86,14 @@ val generateRustBindings by
         commandLine("just", "dev", "bindings", "kotlin", rustBindings.get().asFile.path)
     }
 
-tasks.named("preBuild") { dependsOn(buildRustLibraries, generateRustBindings) }
+val renderIcons by
+    tasks.registering(Exec::class) {
+        description = "Renders the launcher icon from the drawing app.toml names."
+        workingDir = repoRoot
+        commandLine("just", "android", "icons", iconResources.get().asFile.path)
+    }
+
+tasks.named("preBuild") { dependsOn(buildRustLibraries, generateRustBindings, renderIcons) }
 
 dependencies {
     implementation(platform(libs.compose.bom))

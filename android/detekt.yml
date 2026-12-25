@@ -1,0 +1,11 @@
+# What this project changes in detekt's default rules.
+naming:
+  FunctionNaming:
+    # A composable function is named like the thing it draws, with a capital.
+    ignoreAnnotated:
+      - Composable
+style:
+  MagicNumber:
+    # A layout's dimensions read better inline than behind names.
+    ignoreAnnotated:
+      - Composable

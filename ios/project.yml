@@ -14,6 +14,8 @@ targets:
     platform: iOS
     sources:
       - Sources
+      # The icon in it is rendered from the drawing `app.toml` names.
+      - Assets.xcassets
       # The Swift bindings for the Rust core.
       - Generated/Sources
     dependencies:
@@ -33,6 +35,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         # The core is built for Apple Silicon simulators only.
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true

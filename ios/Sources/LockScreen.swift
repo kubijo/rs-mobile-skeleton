@@ -20,7 +20,7 @@ struct LockScreen: View {
                 model.send(.toggleRequested)
             }
             .buttonStyle(.borderedProminent)
-            Text("Opened \(model.view.unlockCount) times")
+            Text("Unlocks: \(model.view.unlockCount)")
             Text("\(info.id) \(info.version) (\(info.build))")
                 .font(.footnote)
         }

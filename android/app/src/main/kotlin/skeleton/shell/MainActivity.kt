@@ -47,7 +47,7 @@ private fun LockScreen(model: AppModel) {
         Button(onClick = { model.send(Event.ToggleRequested) }) {
             Text(if (unlocked) "Lock now" else "Unlock")
         }
-        Text("Opened ${view.unlockCount} times")
+        Text("Unlocks: ${view.unlockCount}")
         Text(
             "${info.id} ${info.version} (${info.build})",
             style = MaterialTheme.typography.bodySmall,

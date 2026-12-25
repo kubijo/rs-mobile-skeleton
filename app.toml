@@ -29,3 +29,8 @@ build_tools = "36.0.0"
 deployment_target = "17.0"
 # The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
 development_team = ""
+
+[icon]
+# The one drawing both apps take their icon from. Square, and opaque edge to edge:
+# each platform cuts its own shape out of it.
+source = "assets/icon.svg"
