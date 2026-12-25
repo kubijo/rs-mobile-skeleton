@@ -28,13 +28,29 @@ mkdir -p "$out"
 cd "$out"
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true
 
+walk() {
+    rm -rf "$out/report"
+    maestro --platform "$platform" test \
+        --env APP_ID="$app_id" \
+        --debug-output "$out/report" \
+        --flatten-debug-output \
+        "$root/ui/flow.yaml"
+}
+
 echo "Walking $app_id through ui/flow.yaml on $platform"
 status=0
-maestro --platform "$platform" test \
-    --env APP_ID="$app_id" \
-    --debug-output "$out/report" \
-    --flatten-debug-output \
-    "$root/ui/flow.yaml" || status=$?
+walk || status=$?
+
+# A freshly booted emulator sometimes drops off `adb` once, just as the first app starts.
+# That is the emulator, not the app, so that one failure and no other earns a second walk.
+if [ "$status" -ne 0 ] && [ "$platform" = android ] \
+    && grep -q 'device offline' "$out/report/maestro.log" 2>/dev/null; then
+    echo "The emulator dropped off adb; waiting for it and walking once more"
+    adb wait-for-device
+    sleep 10
+    status=0
+    walk || status=$?
+fi
 
 # Wherever Maestro chose to put it, the recording ends up at one known path.
 recorded="$(find "$out" "$root/ui" -name 'recording.mp4' -not -path "$out/recording.mp4" | head -n 1)"

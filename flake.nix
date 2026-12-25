@@ -364,24 +364,18 @@
             hash = "sha256-8cKUQHKq/LBrbuimwBjZ67in9D188LZjC09de+RfauQ=";
             dependencies = [ mslex ];
           };
-          ufbt = pkgs.python3Packages.buildPythonApplication {
-            pname = "ufbt";
-            version = "0.2.6";
-            pyproject = true;
-            src = pkgs.fetchPypi {
+          ufbt =
+            (pythonWheel {
               pname = "ufbt";
               version = "0.2.6";
-              hash = "sha256-TxqFiFhZjtLiW7q2ni6mBLwAdYw7Ho7PiXophmFXNjs=";
-            };
-            build-system = [
-              pkgs.python3Packages.setuptools
-              pkgs.python3Packages.setuptools-git-versioning
-            ];
-            # It asks for an older versioning helper than nixpkgs has; the newer one reads the same file.
-            pythonRelaxDeps = true;
-            dependencies = [ oslex ];
-            meta.mainProgram = "ufbt";
-          };
+              hash = "sha256-7jtXiLQDRpSupZT9RHd+q0BJlo2UxfOa2T34sF2MiEk=";
+              dependencies = [ oslex ];
+            }).overrideAttrs
+              (previous: {
+                meta = (previous.meta or { }) // {
+                  mainProgram = "ufbt";
+                };
+              });
 
           # GitHub's own tool for attaching a report to a pull request; CI posts the recorded walk with it.
           ghPrArtifact = pkgs.buildGoModule {
@@ -444,7 +438,8 @@
               extraFormatters = {
                 # The radio bridge app's C.
                 c = {
-                  command = lib.getExe' pkgs.clang-tools "clang-format";
+                  # The wrapped one leans on tools a sandbox does not have.
+                  command = lib.getExe' pkgs.llvmPackages.clang-unwrapped "clang-format";
                   options = [
                     "-i"
                     "--style={BasedOnStyle: LLVM, IndentWidth: 4, ColumnLimit: 100}"

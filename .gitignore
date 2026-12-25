@@ -28,5 +28,5 @@ ios/Assets.xcassets/AppIcon.appiconset/icon.png
 ios/Generated/
 
 # The bridge app's build output and the editor settings its build tool writes
-flipper/**/dist/
 flipper/**/.vscode/
+flipper/**/dist/

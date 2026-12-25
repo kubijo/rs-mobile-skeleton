@@ -1,0 +1,78 @@
+# The wireless lab
+
+A test rig for the two ways a phone can identify itself to a door reader: over Bluetooth Low Energy from a few metres,
+and over NFC from a few centimetres. It exists to try those exchanges on real phones, and to see what the radios report
+while they happen. Its protocol is the rig's own and is not meant for a product.
+
+There are three parts.
+
+- **The app's lab screen**, on Android and iOS: switches that start each exchange, and readouts of what the radios and
+  the motion sensors report. Its decisions are made in the Rust core (`crates/core/src/lab.rs`).
+- **The harness** (`crates/lab-harness`), a terminal program on the development machine. It plays the reader: it sends
+  challenges and judges the answers.
+- **The radio bridge** (`flipper/lab_bridge`), an app for a Flipper Zero. It has the radios the development machine
+  lacks, and does what the harness tells it over USB.
+
+## What is exchanged
+
+A reader sends a random 16-byte challenge. The phone answers with its credential's 8-byte identifier and the first 16
+bytes of an HMAC-SHA-256 over the challenge and the identifier. The reader answers with one byte: granted, unknown
+credential, wrong key, or malformed. `crates/lab-protocol` defines all of it and both sides use that one crate.
+
+A credential is derived from a passphrase, so typing the same words into the phone and the harness enrols the phone.
+Both start with the same default passphrase.
+
+| Over      | The phone is                 | The three messages travel as                                   |
+| --------- | ---------------------------- | -------------------------------------------------------------- |
+| Bluetooth | the one scanning, the client | a notified challenge, a written response, a notified verdict   |
+| NFC       | a contactless card           | command frames, after the reader selects the lab's application |
+
+## What the lab screen can do
+
+| Control or readout     | What it exercises                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------ |
+| Scan for readers       | Discovery: the reader advertises, the phone scans for its service                    |
+| Signal strength, trend | Proximity: the last reading, a quick average, and whether it is rising or falling    |
+| Connect: on tap        | Entry triggered from the app: connect to one reader, answer, leave                   |
+| Connect: in range      | Staying connected to up to eight readers, so a touch on the reader gets an answer    |
+| Connect: when near     | Presenting the phone like a card, over Bluetooth: connect once the signal is strong  |
+| Motion, and its gate   | Accelerometer and gyroscope; optionally "when near" only fires while the phone moves |
+| Act as a card          | NFC card emulation                                                                   |
+| Passphrase, forged key | Enrolment, and the two refusals: a stranger, and the right identifier with a bad key |
+| Granted, refused, log  | What happened                                                                        |
+
+On the harness, `a` starts and stops advertising, `c` challenges the connected phone now, `t` switches between
+challenging as soon as a phone is ready and waiting for a touch, `d` drops the phone, `n` starts and stops looking for a
+card, and `p` enrols another passphrase. The bridge's OK button is the touch on the reader.
+
+## Running it
+
+```sh
+# The harness with no hardware: a phone inside the program answers it.
+just lab simulate
+
+# Build the bridge app, then install and start it on the Flipper plugged in over USB.
+just lab bridge-install
+
+# The harness against that Flipper. Close any other program holding its serial port first.
+just lab harness
+```
+
+Then open the app on a phone, tap "Wireless lab", and switch on scanning or the card.
+
+## What has and has not been tried
+
+The protocol, the phone's state machine and the harness's are tested, and the harness runs against its simulated phone.
+Both apps compile with the lab in them. **No radio code has been run**: not the phones' Bluetooth and NFC, not the
+bridge app, not the USB link between the harness and the bridge. Expect to find faults there.
+
+## Limits that are not ours to lift
+
+- **iOS card emulation** needs an entitlement Apple grants on application, to organisations established in the European
+  Economic Area, and works only on a phone that is in the EEA with an account from there. The code is in
+  `ios/Sources/Lab/Card.swift`; `ios.card_emulation` in `app.toml` signs the entitlement in. Without it the screen says
+  NFC is not available, and a free personal team cannot sign with it at all.
+- **iOS hides a reader's address**, so the lab screen names a reader by an identifier that differs from phone to phone.
+- **The bridge's SDK and compiler** are downloaded by the firmware's build tool, from the firmware's own servers, and
+  run only on an ordinary Linux or macOS. The tool is pinned by the flake; what it downloads is not.
+- **One phone at a time** connects to the bridge over Bluetooth. Trying several phones at once needs several bridges.

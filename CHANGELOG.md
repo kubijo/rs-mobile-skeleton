@@ -25,4 +25,6 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
 - The Rust core for both platforms and its bindings as Nix derivations built with crane, in the sandbox, from crates Nix
   fetches. Gradle and Xcode consume them instead of calling Cargo.
 - CI posts each recorded walk to the pull request's Artifacts tab.
+- The wireless lab: a screen in both apps for trying Bluetooth and NFC exchanges with a reader, a protocol crate both
+  sides share, a terminal harness that plays the reader, and a Flipper Zero app that lends it the radios.
 - `ios.xcode` in `app.toml`: the iOS build stops on any other Xcode, since Nix cannot provide one.
