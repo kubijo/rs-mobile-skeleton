@@ -82,6 +82,8 @@ jobs:
       - run: scripts/ci-enable-kvm.sh
       - run: nix develop --command just android ui
       - if: ${{ !cancelled() }}
+        run: scripts/ci-print-screens.sh android
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: android-ui
@@ -110,6 +112,8 @@ jobs:
       - run: nix develop .#lean --command just ios build
       # The app, started on a simulator and walked through everything it does, on video.
       - run: nix develop .#lean --command just ios ui
+      - if: ${{ !cancelled() }}
+        run: scripts/ci-print-screens.sh ios
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

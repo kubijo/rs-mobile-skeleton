@@ -25,7 +25,7 @@ mkdir -p "$out"
     echo "Commit \`${GITHUB_SHA:-unknown}\`, walked through \`ui/flow.yaml\` on a headless device."
     echo
     if [ -s "$recording" ]; then
-        echo "The walk passed. The recording follows."
+        echo "The walk passed. The recording and its screenshots follow."
     else
         echo "The walk left no recording: it failed, or never started. The job's log says why."
     fi
@@ -36,6 +36,12 @@ attach=()
 if [ -s "$recording" ]; then
     attach=(--attach "$recording")
 fi
+# The walk's screenshots follow the recording, in the order it took them.
+for screenshot in "$out"/*.png; do
+    if [ -s "$screenshot" ]; then
+        attach+=(--attach "$screenshot")
+    fi
+done
 
 nix run .#gh-pr-artifact -- publish "$pull_request" \
     --repo "$GITHUB_REPOSITORY" \

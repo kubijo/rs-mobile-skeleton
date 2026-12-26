@@ -77,7 +77,7 @@ just ios run
 just ios device
 
 # Start the app on a headless emulator or simulator, walk it through `ui/flow.yaml`,
-# and leave a video at `.tmp/ui/<platform>/recording.mp4`.
+# and leave a video (`recording.mp4`) and a screenshot of each screen in `.tmp/ui/<platform>/`.
 just android ui
 just ios ui
 ```

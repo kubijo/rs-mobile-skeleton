@@ -3,7 +3,8 @@
 #
 #   ui-flow.sh PLATFORM APP_ID
 #
-# PLATFORM is `android` or `ios`. The recording and Maestro's own report land in `.tmp/ui/PLATFORM`.
+# PLATFORM is `android` or `ios`. The recording, a screenshot of each screen and Maestro's own
+# report land in `.tmp/ui/PLATFORM`.
 set -euo pipefail
 
 platform="$1"
