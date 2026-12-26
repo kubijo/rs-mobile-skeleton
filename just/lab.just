@@ -7,9 +7,13 @@ import 'common.just'
 harness *args:
     @nix run .#lab-harness -- {{ args }}
 
-# Run the reader with no hardware: a phone inside the program answers it.
+# Run the reader with no hardware: two phones inside the program answer it, one with a forged key.
 simulate:
     @nix run .#lab-harness -- --simulate
+
+# Run the reader with this Linux machine's own Bluetooth adapter: several phones at once, no NFC.
+bluez *args:
+    @nix run .#lab-harness -- --bluez {{ args }}
 
 # The repo's root, which recipes that change directory still need.
 root := `pwd`

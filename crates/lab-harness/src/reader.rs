@@ -4,7 +4,7 @@
 //! come in, instructions for the bridge go out. It does no I/O, and the challenges it sends come
 //! from a source it is handed, so that tests can know them.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use lab_protocol::{
     CHALLENGE_LEN, Credential, DEFAULT_PASSPHRASE, Verdict, apdu,
@@ -37,8 +37,37 @@ pub enum Ask {
     Enrol(String),
 }
 
-/// Where the reader stands with a phone over Bluetooth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Which phone, for a bridge that holds several connections at once. One that holds a single
+/// connection calls its phone 0.
+pub type Phone = u16;
+
+/// An instruction for the bridge, and the phone it concerns when it concerns one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tell {
+    pub phone: Phone,
+    pub instruction: ToBridge,
+}
+
+/// A report from the bridge, and the phone it is about when it is about one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heard {
+    pub phone: Phone,
+    pub report: FromBridge,
+}
+
+/// One connected phone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhoneLink {
+    /// [`Bluetooth::Connected`], [`Bluetooth::Ready`] or [`Bluetooth::Challenged`].
+    pub state: Bluetooth,
+    /// The last verdict this phone was given.
+    pub last: Option<Verdict>,
+    challenge: Option<[u8; CHALLENGE_LEN]>,
+}
+
+/// Where the reader stands over Bluetooth: with one phone, or, taking the furthest along, with
+/// all of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Bluetooth {
     Idle,
     Advertising,
@@ -68,7 +97,9 @@ pub enum Nfc {
 pub struct Reader {
     credential: Credential,
     pub automatic: bool,
-    pub bluetooth: Bluetooth,
+    pub advertising: bool,
+    /// Every phone connected over Bluetooth.
+    pub phones: BTreeMap<Phone, PhoneLink>,
     pub nfc: Nfc,
     /// The framing version the bridge reported, once it has.
     pub bridge: Option<u8>,
@@ -88,7 +119,8 @@ impl Default for Reader {
         Self {
             credential: Credential::from_passphrase(DEFAULT_PASSPHRASE),
             automatic: true,
-            bluetooth: Bluetooth::Idle,
+            advertising: false,
+            phones: BTreeMap::new(),
             nfc: Nfc::Idle,
             bridge: None,
             card: None,
@@ -130,48 +162,118 @@ impl Reader {
         }
     }
 
-    fn challenge_phone(&mut self, challenges: Challenges, why: &str) -> Vec<ToBridge> {
+    /// Where the reader stands over Bluetooth as a whole.
+    #[must_use]
+    pub fn bluetooth(&self) -> Bluetooth {
+        let furthest = self.phones.values().map(|phone| phone.state).max();
+        furthest.unwrap_or(if self.advertising {
+            Bluetooth::Advertising
+        } else {
+            Bluetooth::Idle
+        })
+    }
+
+    fn challenge_phone(&mut self, phone: Phone, challenges: Challenges, why: &str) -> Vec<Tell> {
         let challenge = challenges();
-        self.challenge = Some(challenge);
-        self.bluetooth = Bluetooth::Challenged;
-        self.say(format!("bluetooth: challenge {} ({why})", hex(&challenge)));
-        vec![ToBridge::BleChallenge(challenge)]
+        let link = self.phones.entry(phone).or_insert(PhoneLink {
+            state: Bluetooth::Ready,
+            last: None,
+            challenge: None,
+        });
+        link.challenge = Some(challenge);
+        link.state = Bluetooth::Challenged;
+        self.say(format!(
+            "bluetooth: phone {phone}: challenge {} ({why})",
+            hex(&challenge)
+        ));
+        vec![Tell {
+            phone,
+            instruction: ToBridge::BleChallenge(challenge),
+        }]
+    }
+
+    /// Challenges every phone whose state is one of `states`.
+    fn challenge_those(
+        &mut self,
+        states: &[Bluetooth],
+        challenges: Challenges,
+        why: &str,
+    ) -> Vec<Tell> {
+        let waiting: Vec<Phone> = self
+            .phones
+            .iter()
+            .filter(|(_, link)| states.contains(&link.state))
+            .map(|(phone, _)| *phone)
+            .collect();
+        waiting
+            .into_iter()
+            .flat_map(|phone| self.challenge_phone(phone, challenges, why))
+            .collect()
+    }
+
+    /// Applies what the operator asked for, for a bridge that holds one phone. The tests speak
+    /// of one phone; the program always says which.
+    #[cfg(test)]
+    pub fn ask(&mut self, ask: Ask, challenges: Challenges) -> Vec<ToBridge> {
+        let told = self.asked(ask, challenges);
+        told.into_iter().map(|tell| tell.instruction).collect()
+    }
+
+    /// Applies what the bridge reported, for a bridge that holds one phone.
+    #[cfg(test)]
+    pub fn report(&mut self, report: FromBridge, challenges: Challenges) -> Vec<ToBridge> {
+        let told = self.heard(Heard { phone: 0, report }, challenges);
+        told.into_iter().map(|tell| tell.instruction).collect()
     }
 
     /// Applies what the operator asked for.
-    pub fn ask(&mut self, ask: Ask, challenges: Challenges) -> Vec<ToBridge> {
+    pub fn asked(&mut self, ask: Ask, challenges: Challenges) -> Vec<Tell> {
+        let all = |instruction| {
+            vec![Tell {
+                phone: 0,
+                instruction,
+            }]
+        };
         match ask {
-            Ask::Hello => vec![ToBridge::Hello],
+            Ask::Hello => all(ToBridge::Hello),
             Ask::ToggleAdvertising => {
-                let on = self.bluetooth == Bluetooth::Idle;
-                self.bluetooth = if on {
-                    Bluetooth::Advertising
-                } else {
-                    Bluetooth::Idle
-                };
-                self.say(if on {
+                self.advertising = !self.advertising;
+                self.say(if self.advertising {
                     "bluetooth: advertising"
                 } else {
                     "bluetooth: stopped"
                 });
-                vec![ToBridge::BleAdvertise(on)]
+                all(ToBridge::BleAdvertise(self.advertising))
             }
-            Ask::Challenge => match self.bluetooth {
-                Bluetooth::Ready | Bluetooth::Challenged => {
-                    self.challenge_phone(challenges, "asked")
-                }
-                _ => {
+            Ask::Challenge => {
+                let told = self.challenge_those(
+                    &[Bluetooth::Ready, Bluetooth::Challenged],
+                    challenges,
+                    "asked",
+                );
+                if told.is_empty() {
                     self.say("bluetooth: no phone is waiting for a challenge");
-                    Vec::new()
                 }
-            },
-            Ask::Drop => vec![ToBridge::BleDisconnect],
+                told
+            }
+            Ask::Drop => {
+                if self.phones.is_empty() {
+                    return all(ToBridge::BleDisconnect);
+                }
+                self.phones
+                    .keys()
+                    .map(|phone| Tell {
+                        phone: *phone,
+                        instruction: ToBridge::BleDisconnect,
+                    })
+                    .collect()
+            }
             Ask::TogglePolling => {
                 let on = self.nfc == Nfc::Idle;
                 self.nfc = if on { Nfc::Polling } else { Nfc::Idle };
                 self.card = None;
                 self.say(if on { "nfc: polling" } else { "nfc: stopped" });
-                vec![ToBridge::NfcPoll(on)]
+                all(ToBridge::NfcPoll(on))
             }
             Ask::ToggleAutomatic => {
                 self.automatic = !self.automatic;
@@ -191,7 +293,18 @@ impl Reader {
     }
 
     /// Applies what the bridge reported.
-    pub fn report(&mut self, report: FromBridge, challenges: Challenges) -> Vec<ToBridge> {
+    #[allow(clippy::too_many_lines)]
+    pub fn heard(&mut self, heard: Heard, challenges: Challenges) -> Vec<Tell> {
+        let Heard { phone, report } = heard;
+        let nfc = |instructions: Vec<ToBridge>| -> Vec<Tell> {
+            instructions
+                .into_iter()
+                .map(|instruction| Tell {
+                    phone: 0,
+                    instruction,
+                })
+                .collect()
+        };
         match report {
             FromBridge::Hello(version) => {
                 self.bridge = Some(version);
@@ -205,53 +318,77 @@ impl Reader {
                 Vec::new()
             }
             FromBridge::BleConnected => {
-                self.bluetooth = Bluetooth::Connected;
-                self.say("bluetooth: a phone connected");
+                self.phones.insert(
+                    phone,
+                    PhoneLink {
+                        state: Bluetooth::Connected,
+                        last: None,
+                        challenge: None,
+                    },
+                );
+                self.say(format!("bluetooth: phone {phone} connected"));
                 Vec::new()
             }
             FromBridge::BleSubscribed => {
-                self.bluetooth = Bluetooth::Ready;
                 if self.automatic {
-                    self.challenge_phone(challenges, "phone ready")
+                    self.challenge_phone(phone, challenges, "phone ready")
                 } else {
-                    self.say("bluetooth: phone ready; waiting for a touch");
+                    let link = self.phones.entry(phone).or_insert(PhoneLink {
+                        state: Bluetooth::Ready,
+                        last: None,
+                        challenge: None,
+                    });
+                    link.state = Bluetooth::Ready;
+                    self.say(format!(
+                        "bluetooth: phone {phone} ready; waiting for a touch"
+                    ));
                     Vec::new()
                 }
             }
             FromBridge::Touched => {
-                if self.bluetooth == Bluetooth::Ready {
-                    self.challenge_phone(challenges, "touched")
-                } else {
+                let told = self.challenge_those(&[Bluetooth::Ready], challenges, "touched");
+                if told.is_empty() {
                     self.say("touched, with no phone waiting");
-                    Vec::new()
                 }
+                told
             }
             FromBridge::BleResponse(response) => {
-                let Some(challenge) = self.challenge.take() else {
-                    self.say("bluetooth: a response to no challenge, ignored");
+                let challenge = self
+                    .phones
+                    .get_mut(&phone)
+                    .and_then(|link| link.challenge.take());
+                let Some(challenge) = challenge else {
+                    self.say(format!(
+                        "bluetooth: phone {phone}: a response to no challenge, ignored"
+                    ));
                     return Vec::new();
                 };
                 let verdict = self.credential.judge(&challenge, &response);
-                self.bluetooth = Bluetooth::Ready;
+                if let Some(link) = self.phones.get_mut(&phone) {
+                    link.state = Bluetooth::Ready;
+                    link.last = Some(verdict);
+                }
                 self.last_bluetooth = Some(verdict);
                 self.count(verdict);
-                self.say(format!("bluetooth: {}", verdict.describe()));
-                vec![ToBridge::BleVerdict(verdict.to_byte())]
+                self.say(format!("bluetooth: phone {phone}: {}", verdict.describe()));
+                vec![Tell {
+                    phone,
+                    instruction: ToBridge::BleVerdict(verdict.to_byte()),
+                }]
             }
             FromBridge::BleDisconnected => {
-                self.challenge = None;
-                // The bridge goes back to advertising on its own.
-                self.bluetooth = Bluetooth::Advertising;
-                self.say("bluetooth: the phone left");
+                // The bridge goes on advertising for the next one on its own.
+                self.phones.remove(&phone);
+                self.say(format!("bluetooth: phone {phone} left"));
                 Vec::new()
             }
             FromBridge::NfcCardFound(identifier) => {
                 self.card = Some(hex(&identifier));
                 self.nfc = Nfc::Selecting;
                 self.say(format!("nfc: card {} in the field", hex(&identifier)));
-                vec![ToBridge::NfcExchange(apdu::select())]
+                nfc(vec![ToBridge::NfcExchange(apdu::select())])
             }
-            FromBridge::NfcAnswer(answer) => self.card_answered(&answer, challenges),
+            FromBridge::NfcAnswer(answer) => nfc(self.card_answered(&answer, challenges)),
             FromBridge::NfcCardLost => {
                 self.card = None;
                 self.challenge = None;
@@ -346,7 +483,7 @@ mod tests {
             [ToBridge::BleVerdict(Verdict::Granted.to_byte())]
         );
         assert_eq!(reader.granted, 1);
-        assert_eq!(reader.bluetooth, Bluetooth::Ready);
+        assert_eq!(reader.bluetooth(), Bluetooth::Ready);
     }
 
     #[test]

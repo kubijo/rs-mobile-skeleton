@@ -1,6 +1,8 @@
 //! The wireless lab's reader: a terminal program that plays the other side of the phone's
 //! exchanges, through a radio bridge.
 
+#[cfg(target_os = "linux")]
+mod bluez;
 mod link;
 mod reader;
 mod ui;
@@ -8,14 +10,26 @@ mod ui;
 use std::{io, process::ExitCode, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
-use lab_protocol::{CHALLENGE_LEN, bridge::ToBridge};
+use lab_protocol::CHALLENGE_LEN;
 use link::{Bridge, DEFAULT_APP, Device, Simulated};
-use reader::{Ask, Reader};
+use reader::{Ask, Reader, Tell};
+
+/// This machine's own Bluetooth adapter, where there is a way to drive one.
+#[cfg(target_os = "linux")]
+fn adapter() -> Result<Box<dyn Bridge>, String> {
+    bluez::Bluez::open().map(|bridge| Box::new(bridge) as Box<dyn Bridge>)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn adapter() -> Result<Box<dyn Bridge>, String> {
+    Err("--bluez drives BlueZ, which is Linux's Bluetooth stack; this is not Linux".to_owned())
+}
 
 const USAGE: &str = "\
-usage: lab-harness [--simulate] [--port PATH] [--app PATH] [--passphrase WORDS]
+usage: lab-harness [--simulate | --bluez] [--port PATH] [--app PATH] [--passphrase WORDS]
 
-  --simulate          no hardware: a phone inside this program answers
+  --simulate          no hardware: two phones inside this program answer
+  --bluez             this machine's own Bluetooth adapter as the bridge: several phones, no NFC
   --port PATH         the bridge's serial port, when more than one device is plugged in
   --app PATH          where the bridge app is installed on the device
   --passphrase WORDS  the passphrase the enrolled credential is derived from";
@@ -25,6 +39,7 @@ const TICK: Duration = Duration::from_millis(50);
 
 struct Options {
     simulate: bool,
+    bluez: bool,
     port: Option<String>,
     app: String,
     passphrase: Option<String>,
@@ -33,6 +48,7 @@ struct Options {
 fn options() -> Result<Options, String> {
     let mut options = Options {
         simulate: false,
+        bluez: false,
         port: None,
         app: DEFAULT_APP.to_owned(),
         passphrase: None,
@@ -46,6 +62,7 @@ fn options() -> Result<Options, String> {
         };
         match argument.as_str() {
             "--simulate" => options.simulate = true,
+            "--bluez" => options.bluez = true,
             "--port" => options.port = Some(value()?),
             "--app" => options.app = value()?,
             "--passphrase" => options.passphrase = Some(value()?),
@@ -77,19 +94,19 @@ fn ask_for(key: KeyCode) -> Option<Ask> {
 fn run(bridge: &mut dyn Bridge, reader: &mut Reader) -> io::Result<()> {
     let mut terminal = ratatui::init();
     let mut typing: Option<String> = None;
-    let mut pending: Vec<ToBridge> = reader.ask(Ask::Hello, &mut challenge);
+    let mut pending: Vec<Tell> = reader.asked(Ask::Hello, &mut challenge);
     let name = bridge.name();
 
     let outcome = loop {
-        for instruction in pending.drain(..) {
-            if let Err(reason) = bridge.send(&instruction) {
+        for tell in pending.drain(..) {
+            if let Err(reason) = bridge.send(&tell) {
                 reader.say(format!("bridge: {reason}"));
             }
         }
         match bridge.poll() {
             Ok(reports) => {
                 for report in reports {
-                    pending.extend(reader.report(report, &mut challenge));
+                    pending.extend(reader.heard(report, &mut challenge));
                 }
             }
             Err(reason) => reader.say(format!("bridge: {reason}")),
@@ -117,7 +134,7 @@ fn run(bridge: &mut dyn Bridge, reader: &mut Reader) -> io::Result<()> {
                 let passphrase = std::mem::take(typed);
                 typing = None;
                 if !passphrase.is_empty() {
-                    pending.extend(reader.ask(Ask::Enrol(passphrase), &mut challenge));
+                    pending.extend(reader.asked(Ask::Enrol(passphrase), &mut challenge));
                 }
             }
             (Some(_), KeyCode::Esc) => typing = None,
@@ -130,7 +147,7 @@ fn run(bridge: &mut dyn Bridge, reader: &mut Reader) -> io::Result<()> {
             (None, KeyCode::Char('p')) => typing = Some(String::new()),
             (None, code) => {
                 if let Some(ask) = ask_for(code) {
-                    pending.extend(reader.ask(ask, &mut challenge));
+                    pending.extend(reader.asked(ask, &mut challenge));
                 }
             }
         }
@@ -148,21 +165,24 @@ fn main() -> ExitCode {
         }
     };
 
-    let mut bridge: Box<dyn Bridge> = if options.simulate {
-        Box::new(Simulated::default())
+    let opened: Result<Box<dyn Bridge>, String> = if options.simulate {
+        Ok(Box::new(Simulated::default()))
+    } else if options.bluez {
+        adapter()
     } else {
-        match Device::open(options.port, &options.app) {
-            Ok(device) => Box::new(device),
-            Err(reason) => {
-                eprintln!("{reason}\n\nTo try the screen without hardware: lab-harness --simulate");
-                return ExitCode::FAILURE;
-            }
+        Device::open(options.port, &options.app).map(|device| Box::new(device) as Box<dyn Bridge>)
+    };
+    let mut bridge = match opened {
+        Ok(bridge) => bridge,
+        Err(reason) => {
+            eprintln!("{reason}\n\nTo try the screen without hardware: lab-harness --simulate");
+            return ExitCode::FAILURE;
         }
     };
 
     let mut reader = Reader::default();
     if let Some(passphrase) = options.passphrase {
-        reader.ask(Ask::Enrol(passphrase), &mut challenge);
+        reader.asked(Ask::Enrol(passphrase), &mut challenge);
     }
 
     match run(bridge.as_mut(), &mut reader) {

@@ -29,9 +29,9 @@ import uniffi.skeleton_core.TabItem
 /**
  * The bar that switches between the app's screens.
  *
- * It is built from Compose's own rows, images and text, and takes everything about its looks
- * from the core: which tabs, in what order, and one set of measurements and colours. The iOS
- * shell builds the same bar from SwiftUI's, out of the same values, which is why the two match.
+ * It is built from Compose's own rows, images and text, and takes everything about its looks from
+ * the core: which tabs, in what order, and one set of measurements and colours. The iOS shell
+ * builds the same bar from SwiftUI's, out of the same values, which is why the two match.
  */
 @Composable
 fun TabBar(tabs: List<TabItem>, style: BarStyle, onSelect: (Screen) -> Unit) {
@@ -82,8 +82,8 @@ private fun UInt.colour(): Color = Color(toInt())
 
 /**
  * The glyph Nix rendered from `assets/tabs`. Android names a resource by a number fixed when the
- * app is built, so the name the core gives cannot be looked up; a tab without a line here does
- * not compile.
+ * app is built, so the name the core gives cannot be looked up; a tab without a line here does not
+ * compile.
  */
 private fun Screen.glyph(): Int =
     when (this) {

@@ -24,6 +24,8 @@ use lab_protocol::{
 use prost::Message;
 use serialport::SerialPort;
 
+use crate::reader::{Heard, Phone, Tell};
+
 /// Something that carries instructions to a bridge and reports back.
 pub trait Bridge {
     /// What to call it on screen.
@@ -34,64 +36,78 @@ pub trait Bridge {
     /// # Errors
     ///
     /// When the bridge can no longer be reached; the text says why.
-    fn send(&mut self, instruction: &ToBridge) -> Result<(), String>;
+    fn send(&mut self, tell: &Tell) -> Result<(), String>;
 
     /// Whatever the bridge has reported since the last call, without waiting.
     ///
     /// # Errors
     ///
     /// When the bridge can no longer be reached; the text says why.
-    fn poll(&mut self) -> Result<Vec<FromBridge>, String>;
+    fn poll(&mut self) -> Result<Vec<Heard>, String>;
 }
 
-/// A phone inside this program, answering the way the app's core would.
+/// Two phones inside this program, answering the way the app's core would: the first enrolled,
+/// the second presenting a forged key. Only the first also plays an NFC card.
 pub struct Simulated {
-    phone: Credential,
-    reports: VecDeque<FromBridge>,
+    phones: [Credential; 2],
+    reports: VecDeque<Heard>,
 }
 
 impl Default for Simulated {
     fn default() -> Self {
+        let enrolled = Credential::from_passphrase(DEFAULT_PASSPHRASE);
         Self {
-            phone: Credential::from_passphrase(DEFAULT_PASSPHRASE),
+            phones: [enrolled.clone(), enrolled.forged()],
             reports: VecDeque::new(),
         }
     }
 }
 
+impl Simulated {
+    fn say(&mut self, phone: Phone, report: FromBridge) {
+        self.reports.push_back(Heard { phone, report });
+    }
+}
+
 impl Bridge for Simulated {
     fn name(&self) -> String {
-        "simulated phone, no radio".to_owned()
+        "two simulated phones, no radio".to_owned()
     }
 
-    fn send(&mut self, instruction: &ToBridge) -> Result<(), String> {
-        match instruction {
-            ToBridge::Hello => self.reports.push_back(FromBridge::Hello(VERSION)),
+    fn send(&mut self, tell: &Tell) -> Result<(), String> {
+        let phone = tell.phone;
+        match &tell.instruction {
+            ToBridge::Hello => self.say(0, FromBridge::Hello(VERSION)),
             ToBridge::BleAdvertise(true) => {
-                self.reports.push_back(FromBridge::BleConnected);
-                self.reports.push_back(FromBridge::BleSubscribed);
-            }
-            ToBridge::BleChallenge(challenge) => {
-                if let Some(response) = self.phone.respond(challenge) {
-                    self.reports
-                        .push_back(FromBridge::BleResponse(response.to_vec()));
+                for phone in [0, 1] {
+                    self.say(phone, FromBridge::BleConnected);
+                    self.say(phone, FromBridge::BleSubscribed);
                 }
             }
-            ToBridge::BleDisconnect => self.reports.push_back(FromBridge::BleDisconnected),
-            ToBridge::NfcPoll(true) => self
-                .reports
-                .push_back(FromBridge::NfcCardFound(vec![0x04, 0x5A, 0x17, 0xC2])),
-            ToBridge::NfcExchange(command) => {
-                let (answer, _) = apdu::answer(&self.phone, command);
-                self.reports.push_back(FromBridge::NfcAnswer(answer));
+            ToBridge::BleChallenge(challenge) => {
+                let response = self
+                    .phones
+                    .get(usize::from(phone))
+                    .and_then(|credential| credential.respond(challenge));
+                if let Some(response) = response {
+                    self.say(phone, FromBridge::BleResponse(response.to_vec()));
+                }
             }
-            // The simulated phone stays connected after a verdict, and has nothing to switch off.
+            ToBridge::BleDisconnect => self.say(phone, FromBridge::BleDisconnected),
+            ToBridge::NfcPoll(true) => {
+                self.say(0, FromBridge::NfcCardFound(vec![0x04, 0x5A, 0x17, 0xC2]));
+            }
+            ToBridge::NfcExchange(command) => {
+                let (answer, _) = apdu::answer(&self.phones[0], command);
+                self.say(0, FromBridge::NfcAnswer(answer));
+            }
+            // The simulated phones stay connected after a verdict, and have nothing to switch off.
             ToBridge::BleVerdict(_) | ToBridge::BleAdvertise(false) | ToBridge::NfcPoll(false) => {}
         }
         Ok(())
     }
 
-    fn poll(&mut self) -> Result<Vec<FromBridge>, String> {
+    fn poll(&mut self) -> Result<Vec<Heard>, String> {
         // One at a time, so that the screen shows each step of an exchange.
         Ok(self.reports.pop_front().into_iter().collect())
     }
@@ -157,20 +173,21 @@ impl Bridge for Device {
         format!("device on {}", self.port)
     }
 
-    fn send(&mut self, instruction: &ToBridge) -> Result<(), String> {
+    fn send(&mut self, tell: &Tell) -> Result<(), String> {
+        // The device holds one phone, so which phone goes unsaid.
         self.instructions
-            .send(instruction.encode())
+            .send(tell.instruction.encode())
             .map_err(|_| "the device is gone".to_owned())
     }
 
-    fn poll(&mut self) -> Result<Vec<FromBridge>, String> {
+    fn poll(&mut self) -> Result<Vec<Heard>, String> {
         let mut out = Vec::new();
         loop {
             match self.reports.try_recv() {
                 Ok(Ok(bytes)) => {
                     // A frame this program does not know is the bridge being newer; skip it.
                     if let Ok(report) = FromBridge::decode(&bytes) {
-                        out.push(report);
+                        out.push(Heard { phone: 0, report });
                     }
                 }
                 Ok(Err(reason)) => return Err(reason),
@@ -368,18 +385,20 @@ mod tests {
         let mut bridge = Simulated::default();
         let mut challenges = || [2; lab_protocol::CHALLENGE_LEN];
 
-        let mut pending = reader.ask(Ask::ToggleAdvertising, &mut challenges);
-        pending.extend(reader.ask(Ask::TogglePolling, &mut challenges));
-        for _ in 0..20 {
-            for instruction in pending.drain(..) {
-                bridge.send(&instruction).unwrap();
+        let mut pending = reader.asked(Ask::ToggleAdvertising, &mut challenges);
+        pending.extend(reader.asked(Ask::TogglePolling, &mut challenges));
+        for _ in 0..30 {
+            for tell in pending.drain(..) {
+                bridge.send(&tell).unwrap();
             }
-            for report in bridge.poll().unwrap() {
-                pending.extend(reader.report(report, &mut challenges));
+            for heard in bridge.poll().unwrap() {
+                pending.extend(reader.heard(heard, &mut challenges));
             }
         }
-        assert_eq!(reader.last_bluetooth, Some(Verdict::Granted));
+        // The enrolled phone over both radios, and the forged one over Bluetooth.
+        assert_eq!(reader.phones[&0].last, Some(Verdict::Granted));
+        assert_eq!(reader.phones[&1].last, Some(Verdict::BadProof));
         assert_eq!(reader.last_nfc, Some(Verdict::Granted));
-        assert_eq!(reader.granted, 2);
+        assert_eq!((reader.granted, reader.refused), (2, 1));
     }
 }

@@ -14,6 +14,9 @@ use crate::reader::{Bluetooth, Nfc, Reader};
 /// What the operator is typing, when a key has opened the passphrase line.
 pub type Typing<'a> = Option<&'a str>;
 
+/// How many connected phones the Bluetooth panel lists before it stops growing.
+const MAX_PHONE_LINES: usize = 6;
+
 const KEYS: &str =
     "a advertise   c challenge   d drop phone   n nfc poll   t automatic   p passphrase   q quit";
 
@@ -39,8 +42,8 @@ fn bluetooth(state: Bluetooth) -> &'static str {
     match state {
         Bluetooth::Idle => "idle",
         Bluetooth::Advertising => "advertising, no phone",
-        Bluetooth::Connected => "phone connected, not ready",
-        Bluetooth::Ready => "phone ready for a challenge",
+        Bluetooth::Connected => "connected, not ready",
+        Bluetooth::Ready => "ready for a challenge",
         Bluetooth::Challenged => "challenge sent, waiting",
     }
 }
@@ -61,11 +64,52 @@ fn panel(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>) {
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
+/// The Bluetooth panel: the reader's settings, then a line for each connected phone.
+fn bluetooth_lines(reader: &Reader) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        Line::from(vec![
+            label("state       "),
+            Span::raw(if reader.phones.is_empty() {
+                bluetooth(reader.bluetooth()).to_owned()
+            } else {
+                format!("{} connected", reader.phones.len())
+            }),
+        ]),
+        Line::from(vec![
+            label("challenge   "),
+            Span::raw(if reader.automatic {
+                "as soon as a phone is ready"
+            } else {
+                "on a touch or on request"
+            }),
+        ]),
+    ];
+    if reader.phones.is_empty() {
+        lines.push(Line::from(vec![
+            label("last        "),
+            verdict(reader.last_bluetooth),
+        ]));
+    }
+    for (phone, link) in reader.phones.iter().take(MAX_PHONE_LINES) {
+        lines.push(Line::from(vec![
+            Span::styled(
+                format!("phone {phone:<6}"),
+                Style::new().add_modifier(Modifier::DIM),
+            ),
+            Span::raw(format!("{}; last: ", bluetooth(link.state))),
+            verdict(link.last),
+        ]));
+    }
+    lines
+}
+
 /// Draws everything.
 pub fn draw(frame: &mut Frame, reader: &Reader, bridge: &str, typing: Typing) {
+    // The Bluetooth panel grows by a line for each connected phone, up to a handful.
+    let phones = u16::try_from(reader.phones.len().min(MAX_PHONE_LINES)).unwrap_or(0);
     let [top, middle, log, bottom] = Layout::vertical([
         Constraint::Length(5),
-        Constraint::Length(6),
+        Constraint::Length(5 + phones.max(1)),
         Constraint::Min(4),
         Constraint::Length(3),
     ])
@@ -102,26 +146,7 @@ pub fn draw(frame: &mut Frame, reader: &Reader, bridge: &str, typing: Typing) {
         ],
     );
 
-    panel(
-        frame,
-        left,
-        "Bluetooth",
-        vec![
-            Line::from(vec![
-                label("state       "),
-                Span::raw(bluetooth(reader.bluetooth)),
-            ]),
-            Line::from(vec![
-                label("challenge   "),
-                Span::raw(if reader.automatic {
-                    "as soon as a phone is ready"
-                } else {
-                    "on a touch or on request"
-                }),
-            ]),
-            Line::from(vec![label("last        "), verdict(reader.last_bluetooth)]),
-        ],
-    );
+    panel(frame, left, "Bluetooth", bluetooth_lines(reader));
     panel(
         frame,
         right,

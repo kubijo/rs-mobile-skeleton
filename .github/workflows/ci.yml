@@ -54,6 +54,7 @@ jobs:
       # The reader, against a phone inside the program: no radio, but every step of both exchanges.
       - run: nix build .#lab-harness
       - run: nix develop .#flipper --command just lab bridge
+      - run: scripts/ci-flipper-probe.sh
       - uses: actions/upload-artifact@v7
         with:
           name: lab-bridge

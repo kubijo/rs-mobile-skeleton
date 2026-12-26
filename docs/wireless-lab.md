@@ -56,15 +56,24 @@ just lab bridge-install
 
 # The harness against that Flipper. Close any other program holding its serial port first.
 just lab harness
+
+# The harness with this Linux machine's own Bluetooth adapter as the reader: several phones, no NFC.
+just lab bluez
 ```
 
-Then open the app on a phone, tap "Wireless lab", and switch on scanning or the card.
+Then open the app on a phone, open its Lab tab, and switch on scanning or the card.
+
+With its own adapter the harness lists every connected phone and challenges each on its own, which is what the phone's
+"in range" mode needs from the reader's side. `bluetoothd` must be running and the user allowed to use it; on most
+desktops both are already so. A phone counts as connected once it asks for verdicts and as ready once it asks for
+challenges.
 
 ## What has and has not been tried
 
 The protocol, the phone's state machine and the harness's are tested, and the harness runs against its simulated phone.
 Both apps compile with the lab in them. **No radio code has been run**: not the phones' Bluetooth and NFC, not the
-bridge app, not the USB link between the harness and the bridge. Expect to find faults there.
+bridge app, not the USB link between the harness and the bridge, not the harness on a real Bluetooth adapter. Expect to
+find faults there.
 
 ## Limits that are not ours to lift
 
@@ -75,4 +84,5 @@ bridge app, not the USB link between the harness and the bridge. Expect to find 
 - **iOS hides a reader's address**, so the lab screen names a reader by an identifier that differs from phone to phone.
 - **The bridge's SDK and compiler** are downloaded by the firmware's build tool, from the firmware's own servers, and
   run only on an ordinary Linux or macOS. The tool is pinned by the flake; what it downloads is not.
-- **One phone at a time** connects to the bridge over Bluetooth. Trying several phones at once needs several bridges.
+- **One phone at a time** connects to the Flipper over Bluetooth. For several at once, use this machine's own adapter
+  instead: `just lab bluez`. It is Linux only, because it drives BlueZ, and it has no NFC.
