@@ -94,6 +94,9 @@ jobs:
   ios:
     # Xcode comes with the runner; everything else comes from the flake, as on a developer's Mac.
     runs-on: macos-latest
+    # A Mac runner can take a quarter of an hour to arrive and the job half an hour to run, so a
+    # pull request gets it only when it carries the label `ios`. A push to `main` always does.
+    if: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ios') }}
     permissions:
       contents: write
       pull-requests: write
@@ -101,8 +104,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix
       - run: nix develop .#lean --command just ios build
-      # Temporary: whether the built app carries the sentence iOS shows before ranging.
-      - run: plutil -p .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app/Info.plist | grep UsageDescription
       # The app as built for the simulator: unzip it and drop it on a running one to try it.
       # A build for a phone would have to be signed, and this job has no identity to sign with.
       - id: app

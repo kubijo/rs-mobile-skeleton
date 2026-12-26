@@ -87,10 +87,20 @@ final class Radios: NSObject, IosRadios {
             sink.challengeReceived(reader: reader, bytes: bytes)
         case let .verdictReceived(reader, bytes):
             sink.verdictReceived(reader: reader, bytes: bytes)
+        case .rangingAvailable, .rangingReceived:
+            passRanging(report, to: sink)
+        }
+    }
+
+    /// The reports about ranging, which travel over Bluetooth like the rest.
+    private func passRanging(_ report: RadioReport, to sink: IosRadioSink) {
+        switch report {
         case let .rangingAvailable(reader):
             sink.rangingAvailable(reader: reader)
         case let .rangingReceived(reader, bytes):
             sink.rangingReceived(reader: reader, bytes: bytes)
+        default:
+            break
         }
     }
 
