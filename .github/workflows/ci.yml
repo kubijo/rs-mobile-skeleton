@@ -63,7 +63,8 @@ jobs:
       - run: nix develop --command just android lint
       # The shared view on the desktop JVM, calling the Rust core through the bindings.
       - run: nix develop --command just dev desktop
-      - uses: actions/upload-artifact@v7
+      - id: app
+        uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk
           path: kotlin/android/build/outputs/apk/debug/*.apk
@@ -85,6 +86,7 @@ jobs:
         run: scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ steps.app.outputs.artifact-url }}
   ios:
     # Xcode comes with the runner; everything else comes from the flake, as on a developer's Mac.
     runs-on: macos-latest
@@ -97,7 +99,8 @@ jobs:
       - run: nix develop .#lean --command just ios build
       # The app as built for the simulator: unzip it and drop it on a running one to try it.
       # A build for a phone would have to be signed, and this job has no identity to sign with.
-      - uses: actions/upload-artifact@v7
+      - id: app
+        uses: actions/upload-artifact@v7
         with:
           name: ios-simulator-app
           path: .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app
@@ -115,3 +118,4 @@ jobs:
         run: scripts/ci-publish-ui.sh ios ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ steps.app.outputs.artifact-url }}
