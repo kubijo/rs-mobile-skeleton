@@ -98,6 +98,16 @@ jobs:
         run: scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
+  # Temporary: the hashes of the two downloads, from the mismatch Nix reports.
+  konan-probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: nix build --keep-going .#konan-llvm .#konan-libffi || true
   # Temporary: regenerates the Mac's Gradle lock and prints it.
   lock-mac:
     runs-on: macos-latest
@@ -107,8 +117,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      # Temporary: the two downloads' hashes, from the mismatch Nix reports.
-      - run: nix build --keep-going .#konan-llvm .#konan-libffi || true
       - run: nix develop .#lean --command just dev lock
       - run: scripts/ci-print-lock.sh kotlin/gradle.darwin.lock
   ios:
@@ -123,7 +131,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix build --keep-going .#konan-llvm .#konan-libffi || true
       - run: nix develop .#lean --command just ios build
       # The app as built for the simulator: unzip it and drop it on a running one to try it.
       # A build for a phone would have to be signed, and this job has no identity to sign with.
