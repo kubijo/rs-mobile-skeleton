@@ -35,8 +35,7 @@ private class NotedPlatform : LabPlatform {
 private const val READER = "AA:BB"
 
 /** A session offer as a reader sends it: a tag, the identifier, channel, preamble, address, key. */
-private val OFFER =
-    byteArrayOf(2, 7, 0, 0, 0, 9, 9, 0x4C, 0x42, 1, 2, 3, 4, 5, 6, 7, 8)
+private val OFFER = byteArrayOf(2, 7, 0, 0, 0, 9, 9, 0x4C, 0x42, 1, 2, 3, 4, 5, 6, 7, 8)
 
 /**
  * The lab's model with a platform a test controls, which is how a gallery would show the lab's

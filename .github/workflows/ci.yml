@@ -50,16 +50,6 @@ jobs:
           name: lab-bridge
           path: .tmp/lab-bridge/*.fap
           if-no-files-found: error
-  # Temporary: regenerates Linux's Gradle lock and prints it.
-  lock-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix
-        with:
-          cache: false
-      - run: nix develop .#lean --command just dev lock
-      - run: scripts/ci-print-lock.sh kotlin/gradle.linux.lock
   android:
     runs-on: ubuntu-latest
     # The recorded walk is posted to the pull request, and its video is uploaded to the repository.
@@ -111,6 +101,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix
       - run: nix develop .#lean --command just ios build
+      # Temporary: whether the built app carries the sentence iOS shows before ranging.
+      - run: plutil -p .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app/Info.plist | grep UsageDescription
       # The app as built for the simulator: unzip it and drop it on a running one to try it.
       # A build for a phone would have to be signed, and this job has no identity to sign with.
       - id: app

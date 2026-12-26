@@ -66,9 +66,7 @@ internal class UwbRanger(private val context: Context, private val report: (LabE
             guarded(reader) {
                 val session = UwbManager.createInstance(context).controleeSessionScope()
                 sessions[reader] = session
-                report(
-                    LabEvent.RangingPrepared(reader, Ranger.Fira(session.localAddress.address))
-                )
+                report(LabEvent.RangingPrepared(reader, Ranger.Fira(session.localAddress.address)))
             }
         }
     }

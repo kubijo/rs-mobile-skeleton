@@ -9,8 +9,11 @@ runs:
   steps:
     - uses: cachix/install-nix-action@v31
       with:
+        # GitHub throttles its cache, sometimes halfway through a path. Without `fallback` Nix
+        # then fails the build rather than building the path itself.
         extra_nix_config: |
           experimental-features = nix-command flakes
+          fallback = true
     # A runner starts with an empty store. This serves what earlier runs built, and stores what this
     # one builds when the job ends. Nothing leaves GitHub: no outside cache, no reporting.
     - if: ${{ inputs.cache == 'true' }}

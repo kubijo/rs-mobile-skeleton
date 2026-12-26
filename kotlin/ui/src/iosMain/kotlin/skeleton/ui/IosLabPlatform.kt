@@ -59,8 +59,8 @@ interface IosRadios {
     fun writeRanging(reader: String, bytes: NSData)
 
     /**
-     * Starts measuring the distance to a reader from its accessory configuration data. The data
-     * the reader needs in return goes to [IosRadioSink.rangingConfigured].
+     * Starts measuring the distance to a reader from its accessory configuration data. The data the
+     * reader needs in return goes to [IosRadioSink.rangingConfigured].
      */
     fun startRanging(reader: String, accessory: NSData)
 
@@ -182,8 +182,7 @@ internal class IosLabPlatform(private val radios: IosRadios) : LabPlatform {
             // An iPhone has nothing of its own to say until it has the reader's data.
             is LabEffect.PrepareRanging ->
                 report(LabEvent.RangingPrepared(effect.reader, Ranger.Apple))
-            is LabEffect.WriteRanging ->
-                radios.writeRanging(effect.reader, effect.bytes.toNSData())
+            is LabEffect.WriteRanging -> radios.writeRanging(effect.reader, effect.bytes.toNSData())
             is LabEffect.StartAppleRanging ->
                 radios.startRanging(effect.reader, effect.accessory.toNSData())
             // iOS gives an app no way to join a session on bare parameters.
