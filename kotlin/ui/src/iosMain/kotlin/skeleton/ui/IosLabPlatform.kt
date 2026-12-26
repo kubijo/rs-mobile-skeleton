@@ -30,6 +30,7 @@ interface IosRadios {
      * called when the lab's screen first appears and not before. The five identifiers name the
      * lab's Bluetooth service and its characteristics.
      */
+    @Suppress("LongParameterList") // The identifiers cross to Swift one string at a time.
     fun start(
         service: String,
         challenge: String,
@@ -179,6 +180,23 @@ internal class IosLabPlatform(private val radios: IosRadios) : LabPlatform {
             is LabEffect.Connect -> radios.connect(effect.reader)
             is LabEffect.Disconnect -> radios.disconnect(effect.reader)
             is LabEffect.WriteResponse -> radios.write(effect.reader, effect.bytes.toNSData())
+            is LabEffect.PrepareRanging,
+            is LabEffect.WriteRanging,
+            is LabEffect.StartAppleRanging,
+            is LabEffect.StartFiraRanging,
+            is LabEffect.StopRanging -> range(effect)
+            is LabEffect.StartMotion -> radios.startMotion()
+            is LabEffect.StopMotion -> radios.stopMotion()
+            is LabEffect.StartCard -> radios.startCard()
+            is LabEffect.StopCard -> radios.stopCard()
+            // Handed back to the NFC session by `answerTo`.
+            is LabEffect.AnswerCommand -> answer = effect.bytes
+        }
+    }
+
+    /** Does what the core asked of the ultra-wideband radio. */
+    private fun range(effect: LabEffect) {
+        when (effect) {
             // An iPhone has nothing of its own to say until it has the reader's data.
             is LabEffect.PrepareRanging ->
                 report(LabEvent.RangingPrepared(effect.reader, Ranger.Apple))
@@ -189,12 +207,7 @@ internal class IosLabPlatform(private val radios: IosRadios) : LabPlatform {
             is LabEffect.StartFiraRanging ->
                 report(LabEvent.RangingEnded(effect.reader, "an iPhone needs accessory data"))
             is LabEffect.StopRanging -> radios.stopRanging(effect.reader)
-            is LabEffect.StartMotion -> radios.startMotion()
-            is LabEffect.StopMotion -> radios.stopMotion()
-            is LabEffect.StartCard -> radios.startCard()
-            is LabEffect.StopCard -> radios.stopCard()
-            // Handed back to the NFC session by `answerTo`.
-            is LabEffect.AnswerCommand -> answer = effect.bytes
+            else -> Unit
         }
     }
 
