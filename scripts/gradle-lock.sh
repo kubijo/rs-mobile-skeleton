@@ -38,6 +38,7 @@ if [ "$(uname -s)" = Darwin ]; then
     PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
     lock=kotlin/gradle.darwin.lock
     tasks=":ui:linkDebugFrameworkIosSimulatorArm64,:ui:linkDebugFrameworkIosArm64"
+    scripts/konan-dependencies.sh
 else
     : "${ANDROID_AAPT2:?run this through 'just dev lock'}"
     lock=kotlin/gradle.linux.lock

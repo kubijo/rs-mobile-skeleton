@@ -538,14 +538,27 @@
           konanDependencies = {
             "llvm-21-aarch64-macos-essentials-97" = pkgs.fetchurl {
               url = "https://download.jetbrains.com/kotlin/native/resources/llvm/21-aarch64-macos/llvm-21-aarch64-macos-essentials-97.tar.gz";
-              hash = lib.fakeHash;
+              hash = "sha256-Yv148JA1OqeyxmAa1vlb16CwVYsY+Gl4BDzIeDIbQIo=";
             };
             "libffi-3.3-1-macos-arm64" = pkgs.fetchurl {
               url = "https://download.jetbrains.com/kotlin/native/libffi-3.3-1-macos-arm64.tar.gz";
-              hash = lib.fakeHash;
+              hash = "sha256-jKAQKtW2JuixaZ8xGrCYNUqQFU6j5ElR8o690laGK6k=";
             };
           };
           konanPinned = system == "aarch64-darwin";
+          # Both unpacked side by side, each under its own name, as the compiler keeps them.
+          # `scripts/konan-dependencies.sh` links them into the compiler's own directory.
+          konanDependencyTrees = pkgs.runCommand "konan-dependencies" { } (
+            ''
+              mkdir -p $out
+            ''
+            + lib.concatStrings (
+              lib.mapAttrsToList (name: archive: ''
+                tar -xzf ${archive} -C $out
+                test -d $out/${name}
+              '') konanDependencies
+            )
+          );
           # Gradle that sees that repository and nothing else: offline, with every repository
           # the build names pointed at the store.
           gradle = pkgs.writeShellScriptBin "gradle" ''
@@ -804,6 +817,10 @@
                   # rather than download another.
                   "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/build-tools/${app.android.build_tools}/aapt2"
                 ];
+              }
+              // lib.optionalAttrs (hasAndroid && android && konanPinned) {
+                # What Kotlin's compiler for iOS would otherwise download for itself.
+                KONAN_DEPENDENCIES = konanDependencyTrees;
               }
             );
         in

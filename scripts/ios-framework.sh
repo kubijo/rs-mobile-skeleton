@@ -35,6 +35,7 @@ for target in "${targets[@]}"; do
     frameworks+=(-framework "kotlin/ui/build/bin/$directory/debugFramework/SkeletonUI.framework")
 done
 
+scripts/konan-dependencies.sh
 gradle --project-dir kotlin --no-daemon "${tasks[@]}"
 
 rm -rf "$output"

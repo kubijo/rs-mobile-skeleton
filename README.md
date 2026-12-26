@@ -8,20 +8,21 @@ It is an example to structure a real app on, not something to publish. Its ident
 
 ## Status
 
-| Part                               | State                                            |
-| ---------------------------------- | ------------------------------------------------ |
-| `app.toml`, read and validated     | Works, tested                                    |
-| Core state machine                 | Works, tested                                    |
-| Kotlin bindings for every platform | Generated in Nix; compiled for Android, iOS, JVM |
-| Shared view on Android             | Builds in CI; walked on an emulator there        |
-| Shared view on iOS                 | Builds in CI; walked on a simulator there        |
-| Shared view on the desktop JVM     | Compiles; never run                              |
-| Recorded UI walk with screenshots  | Passes on both platforms in CI                   |
-| Either app on a real device        | Never tried                                      |
-| Signed iOS build                   | Settings in place, never tried                   |
-| Shared app icon                    | Built into both apps                             |
-| Wireless lab: protocol and harness | Tested; the harness runs against a simulator     |
-| Wireless lab: radios on any device | Compiles; never run                              |
+| Part                               | State                                                  |
+| ---------------------------------- | ------------------------------------------------------ |
+| `app.toml`, read and validated     | Works, tested                                          |
+| Core state machine                 | Works, tested                                          |
+| Settings, kept on the device       | Tested; a choice survives a restart in both walks      |
+| Kotlin bindings for every platform | Generated in Nix; compiled for Android, iOS, JVM       |
+| Shared view on Android             | Builds in CI; walked on an emulator there              |
+| Shared view on iOS                 | Builds in CI; walked on a simulator there              |
+| Shared view on the desktop JVM     | Its models run against the core in a test; never drawn |
+| Recorded UI walk with screenshots  | Passes on both platforms in CI                         |
+| Either app on a real device        | Never tried                                            |
+| Signed iOS build                   | Settings in place, never tried                         |
+| Shared app icon                    | Built into both apps                                   |
+| Wireless lab: protocol and harness | Tested; the harness runs against a simulator           |
+| Wireless lab: radios on any device | Compiles; never run                                    |
 
 The app also carries a [wireless lab](docs/wireless-lab.md): a screen for trying Bluetooth and NFC exchanges with a door
 reader on real phones, with a terminal harness and a Flipper Zero app that play the reader.
@@ -35,6 +36,9 @@ reader on real phones, with a terminal harness and a Flipper Zero app that play 
   it gets back and performs the effects it asks for, then reports their results as further events. The example is a lock
   that opens on request and closes again on its own: closing later needs a timer, timers belong to the platform, so the
   core asks for one and waits to be told it fired.
+- **Settings** are the core's too: their types, their defaults, the versioned text a device keeps, and how an older
+  version's text is brought up to date. A platform implements `SettingsStore`, which keeps one piece of text and never
+  looks inside. The theme (auto, light or dark) is the first setting and the pattern for the next.
 - **`crates/app-config`** parses and validates `app.toml`, and prints it in the form each platform's build reads.
 - **`kotlin/ui`** is the view: every screen, the bar of tabs, and the small models that pass events to the core and run
   what it asks for. It is a Kotlin Multiplatform module built for Android, iOS and the desktop JVM, and it draws its own
@@ -90,19 +94,22 @@ just ios ui
 
 To sign an iOS build for a device, set `development_team` in `app.toml` to an Apple developer team ID.
 
-After changing a library or plugin version in `kotlin/gradle/libs.versions.toml`, run `just dev lock`, on Linux and on a
-Mac: each adds what it resolves, and the iOS half exists only on a Mac. Until then the build fails, because the new
-version is not in the repository Nix built.
+After changing a library or plugin version in `kotlin/gradle/libs.versions.toml`, run `just dev lock`. It rewrites the
+lock of the operating system it runs on: `kotlin/gradle.linux.lock` holds what the Android app and the desktop tests
+resolve, `kotlin/gradle.darwin.lock` what the iOS framework does, Kotlin's compiler for iOS among it. A change both use
+wants the recipe run on both. Until then the build fails, because the new version is not in the repository Nix built.
 
 ## What Nix pins, and what it cannot
 
-Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and `kotlin/gradle.lock`, and fetched by hash:
+Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and the two Gradle locks, and fetched by hash:
 
 - every command-line tool, including Gradle, the JDK, XcodeGen, Maestro and the formatters and linters;
 - the Rust toolchain and its phone targets;
 - the Android SDK, NDK, build tools, emulator and system image;
 - every Gradle plugin and library, Kotlin's compiler for iOS among them. Gradle runs offline against a repository Nix
-  builds from `kotlin/gradle.lock`, so it cannot fetch anything the lock does not name;
+  builds from the lock, so it cannot fetch anything the lock does not name;
+- on an Apple Silicon Mac, the LLVM and `libffi` that compiler would otherwise download for itself on its first run. The
+  flake fetches both and `scripts/konan-dependencies.sh` puts them where the compiler looks;
 - every crate the shipped core is built from. Nix fetches them from `Cargo.lock` and builds the core in its sandbox, for
   Android and for iOS alike: the iOS static libraries need nothing of Apple's and build on Linux too;
 - the binding generator, built from its own source at a tag;
@@ -125,13 +132,8 @@ described by Nix.
 Clippy, the tests, the bindings, the icons and the reading of `app.toml` are derivations too; the `just` recipes only
 ask Nix for them. The one command that calls Cargo directly is `just dev upgrade-cargo`, which rewrites `Cargo.lock`.
 
-Two gaps are not Apple's doing:
-
-- Gradle runs in the dev shell rather than in the Nix sandbox. Everything it reads is pinned and it is offline, but
-  nothing stops it reading the host.
-- Kotlin's compiler for iOS is pinned, but on its first run it downloads its own LLVM and `libffi` from JetBrains into
-  `~/.konan`, outside Gradle and outside the lock. Both are fixed by the compiler's version, and neither is fetched by
-  hash.
+One gap is not Apple's doing: Gradle runs in the dev shell rather than in the Nix sandbox. Everything it reads is pinned
+and it is offline, but nothing stops it reading the host.
 
 ## Licence
 

@@ -38,8 +38,14 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
   Nix sandbox.
 - The UI walk takes a screenshot of each screen and posts them with the recording.
 - `android.compile_sdk_minor` in `app.toml`, for the SDKs Google publishes between two numbers.
-- `just dev lock`, which adds to the Gradle lock what the machine it runs on resolves. The lock is the sum of a run on
-  Linux and one on a Mac.
+- `just dev lock`, which rewrites the Gradle lock of the operating system it runs on. There is one for Linux and one for
+  a Mac, because each resolves what the other cannot.
+- Settings, owned by the core: typed, versioned, kept on the device as text only the core reads, and migrated by the
+  core when an older build wrote them. The first is the theme, chosen on the About screen as auto, light or dark.
+- A desktop test that loads the Rust core through the generated bindings on the JVM: `just dev desktop`.
+- On an Apple Silicon Mac, the LLVM and `libffi` that Kotlin's compiler for iOS downloads for itself are fetched by hash
+  and handed to it.
+- CI uploads the app as built for the iOS simulator, beside the Android debug APK.
 
 ### Changed
 
@@ -50,5 +56,5 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
   bindings and the generator crate in the workspace are gone, and UniFFI is held at 0.32.0, the version OxiKT targets.
 - The tab glyphs reach the view as Kotlin that Nix writes from the drawings, not as images rendered per platform.
 - The Gradle project moves from `android/` to `kotlin/`, with the modules `ui` and `android`, and builds with Gradle 9,
-  the Android plugin 9 and Kotlin 2.4. Its lock is `kotlin/gradle.lock`.
+  the Android plugin 9 and Kotlin 2.4.
 - The wireless lab's choice of trigger is one segmented control. As three buttons it wrapped on a narrow screen.

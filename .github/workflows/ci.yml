@@ -83,7 +83,6 @@ jobs:
       # The app, started on an emulator and walked through everything it does, on video.
       - run: scripts/ci-enable-kvm.sh
       - run: nix develop --command just android ui
-      - run: scripts/ci-print-screens.sh android
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
@@ -98,27 +97,6 @@ jobs:
         run: scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
-  # Temporary: the hashes of the two downloads, from the mismatch Nix reports.
-  konan-probe:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - run: nix build --keep-going .#konan-llvm .#konan-libffi || true
-  # Temporary: regenerates the Mac's Gradle lock and prints it.
-  lock-mac:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - run: nix develop .#lean --command just dev lock
-      - run: scripts/ci-print-lock.sh kotlin/gradle.darwin.lock
   ios:
     # Xcode comes with the runner; everything else comes from the flake, as on a developer's Mac.
     runs-on: macos-latest
@@ -141,7 +119,6 @@ jobs:
           if-no-files-found: error
       # The app, started on a simulator and walked through everything it does, on video.
       - run: nix develop .#lean --command just ios ui
-      - run: scripts/ci-print-screens.sh ios
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
