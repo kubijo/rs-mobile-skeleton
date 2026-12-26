@@ -22,5 +22,5 @@ include(":ui")
 // The Android app, wherever Nix has built what it is made from. A Mac building only for iOS has
 // not, and is spared the Android half.
 if (rootDir.parentFile.resolve(".tmp/android/inputs/jniLibs").isDirectory) {
-    include(":app")
+    include(":android")
 }

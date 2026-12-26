@@ -59,29 +59,6 @@ jobs:
           name: lab-bridge
           path: .tmp/lab-bridge/*.fap
           if-no-files-found: error
-  # Temporary: regenerates the Gradle lock and prints it.
-  lock:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - run: nix develop .#lean --command just android lock
-      - run: scripts/ci-print-lock.sh
-  # Temporary: adds what a Mac resolves to the Gradle lock and prints it.
-  lock-mac:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-      - run: nix develop .#lean --command just ios inputs
-      - run: nix develop .#android-lock --command scripts/android-lock.sh
-      - run: scripts/ci-print-lock.sh
   android:
     runs-on: ubuntu-latest
     # The recorded walk is posted to the pull request, and its video is uploaded to the repository.
@@ -99,7 +76,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: kotlin/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       # The app, started on an emulator and walked through everything it does, on video.
       - run: scripts/ci-enable-kvm.sh

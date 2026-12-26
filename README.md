@@ -1,26 +1,27 @@
 # rs-mobile-skeleton
 
-An experiment: one Rust core holding an app's state and logic, with a native SwiftUI shell for iOS and a native Jetpack
-Compose shell for Android on top of it, bound with [UniFFI](https://mozilla.github.io/uniffi-rs/).
+An experiment: one Rust core holding an app's state and logic, and one view written once in Kotlin with
+[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) that Android and iOS both show. Each platform
+adds only what the other cannot share: its radios and sensors, behind an interface the view declares.
 
 It is an example to structure a real app on, not something to publish. Its identifier is `com.example.skeleton`.
 
 ## Status
 
-| Part                                | State                                        |
-| ----------------------------------- | -------------------------------------------- |
-| `app.toml`, read and validated      | Works, tested                                |
-| Core state machine                  | Works, tested                                |
-| Swift and Kotlin binding generation | Works                                        |
-| Android shell                       | Builds in CI; walked on an emulator there    |
-| iOS shell                           | Builds in CI; started on a simulator there   |
-| Recorded UI walk, Android           | Passes in CI and uploads a video             |
-| Recorded UI walk, iOS               | Starts the app in CI; not yet seen to finish |
-| Either app on a real device         | Never tried                                  |
-| Signed iOS build                    | Settings in place, never tried               |
-| Shared app icon                     | Built into both apps; never looked at        |
-| Wireless lab: protocol and harness  | Tested; the harness runs against a simulator |
-| Wireless lab: radios on any device  | Compiles; never run                          |
+| Part                               | State                                              |
+| ---------------------------------- | -------------------------------------------------- |
+| `app.toml`, read and validated     | Works, tested                                      |
+| Core state machine                 | Works, tested                                      |
+| Kotlin bindings for every platform | Generated in Nix; compiled for Android, iOS, JVM   |
+| Shared view on Android             | Builds in CI; walked on an emulator there          |
+| Shared view on iOS                 | See the changelog for what CI has and has not seen |
+| Shared view on the desktop JVM     | Compiles; never run                                |
+| Recorded UI walk with screenshots  | Passes on Android in CI                            |
+| Either app on a real device        | Never tried                                        |
+| Signed iOS build                   | Settings in place, never tried                     |
+| Shared app icon                    | Built into both apps                               |
+| Wireless lab: protocol and harness | Tested; the harness runs against a simulator       |
+| Wireless lab: radios on any device | Compiles; never run                                |
 
 The app also carries a [wireless lab](docs/wireless-lab.md): a screen for trying Bluetooth and NFC exchanges with a door
 reader on real phones, with a terminal harness and a Flipper Zero app that play the reader.
@@ -30,23 +31,28 @@ reader on real phones, with a terminal harness and a Flipper Zero app that play 
 - **`app.toml`** is the one source for the name, identifier, version, build number and platform levels. The core reads
   it at build time, the flake installs the Android SDK it names, and the platform projects derive their settings from
   it. Nothing in it is restated elsewhere.
-- **`crates/core`** holds all state and logic and does no I/O. A shell sends it an event, draws the view state it gets
-  back and performs the effects it asks for, then reports their results as further events. The example is a lock that
-  opens on request and closes again on its own: closing later needs a timer, timers belong to the platform, so the core
-  asks for one and waits to be told it fired.
-- **The bar of tabs** is the example of shared looks. Each shell builds it from its own views (Compose's rows, SwiftUI's
-  stacks), and takes from the core which tabs there are, which is selected, and one set of measurements and colours. Its
-  glyphs are drawn once, in `assets/tabs`, and rendered for each platform by the flake. Only the typeface differs: each
-  platform sets the titles in its own.
+- **`crates/core`** holds all state and logic and does no I/O. Whoever shows it sends it an event, draws the view state
+  it gets back and performs the effects it asks for, then reports their results as further events. The example is a lock
+  that opens on request and closes again on its own: closing later needs a timer, timers belong to the platform, so the
+  core asks for one and waits to be told it fired.
 - **`crates/app-config`** parses and validates `app.toml`, and prints it in the form each platform's build reads.
-- **`crates/uniffi-bindgen`** generates the Swift and Kotlin bindings at the same UniFFI version the core is built with.
-- **The flake** builds the Rust core for each platform and generates its bindings, as Nix derivations made with
-  [crane](https://crane.dev): `android-inputs` and `ios-inputs`. A change to the core recompiles the core; its
+- **`kotlin/ui`** is the view: every screen, the bar of tabs, and the small models that pass events to the core and run
+  what it asks for. It is a Kotlin Multiplatform module built for Android, iOS and the desktop JVM, and it draws its own
+  pixels, so the screens are the same everywhere. `LabPlatform` is the one interface a platform has to implement; a
+  gallery or a test implements it with values it controls.
+- **The bindings** between that Kotlin and the Rust core are generated by [OxiKT](https://oxikt.dev), a
+  [UniFFI](https://mozilla.github.io/uniffi-rs/) generator that emits one Kotlin interface for all three kinds of
+  platform. UniFFI is held at the exact version OxiKT is written against.
+- **`kotlin/android`** is the Android app: an activity that shows the view, and Android's Bluetooth, sensors and card
+  service behind `LabPlatform`.
+- **`ios/`** is the iOS app: a Swift entry point that shows the view, and the radios and sensors in Swift. They stay in
+  Swift because Apple's card emulation has no form Kotlin can call. [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+  generates the Xcode project from `project.yml`, and it is never committed. A setting changed in Xcode's own UI is lost
+  at the next generation, so it belongs in `project.yml`.
+- **The flake** builds the Rust core for each platform, generates the bindings and writes the tab glyphs in
+  `assets/tabs` out as Kotlin, all as Nix derivations made with [crane](https://crane.dev). Gradle and Xcode are handed
+  the results: `shared-inputs`, `android-inputs` and `ios-inputs`. A change to the core recompiles the core; its
   dependencies are a derivation of their own and stay cached.
-- **`android/`** is a Gradle project around that core. `just android build` has Nix build the core, then runs Gradle.
-- **`ios/`** holds `project.yml` and the Swift sources. [XcodeGen](https://github.com/yonaskolb/XcodeGen) generates the
-  Xcode project from them, and it is never committed. A setting changed in Xcode's own UI is lost at the next
-  generation, so it belongs in `project.yml`.
 
 ## Working on it
 
@@ -84,20 +90,22 @@ just ios ui
 
 To sign an iOS build for a device, set `development_team` in `app.toml` to an Apple developer team ID.
 
-After changing a library or plugin version in `android/gradle/libs.versions.toml`, run `just android lock`. Until then
-the build fails, because the new version is not in the repository Nix built.
+After changing a library or plugin version in `kotlin/gradle/libs.versions.toml`, run `just dev lock`, on Linux and on a
+Mac: each adds what it resolves, and the iOS half exists only on a Mac. Until then the build fails, because the new
+version is not in the repository Nix built.
 
 ## What Nix pins, and what it cannot
 
-Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and `android/gradle.lock`, and fetched by hash:
+Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and `kotlin/gradle.lock`, and fetched by hash:
 
 - every command-line tool, including Gradle, the JDK, XcodeGen, Maestro and the formatters and linters;
 - the Rust toolchain and its phone targets;
 - the Android SDK, NDK, build tools, emulator and system image;
-- every Gradle plugin and library. Gradle runs offline against a repository Nix builds from `android/gradle.lock`, so it
-  cannot fetch anything the lock does not name;
+- every Gradle plugin and library, Kotlin's compiler for iOS among them. Gradle runs offline against a repository Nix
+  builds from `kotlin/gradle.lock`, so it cannot fetch anything the lock does not name;
 - every crate the shipped core is built from. Nix fetches them from `Cargo.lock` and builds the core in its sandbox, for
   Android and for iOS alike: the iOS static libraries need nothing of Apple's and build on Linux too;
+- the binding generator, built from its own source at a tag;
 - on x86_64 Linux, the Flipper firmware's SDK and cross-compiler the wireless lab's bridge app is built with.
 
 Best effort, because Apple distributes none of it in a form Nix may fetch:
@@ -117,8 +125,13 @@ described by Nix.
 Clippy, the tests, the bindings, the icons and the reading of `app.toml` are derivations too; the `just` recipes only
 ask Nix for them. The one command that calls Cargo directly is `just dev upgrade-cargo`, which rewrites `Cargo.lock`.
 
-One gap is not Apple's doing: Gradle runs in the dev shell rather than in the Nix sandbox. Everything it reads is pinned
-and it is offline, but nothing stops it reading the host.
+Two gaps are not Apple's doing:
+
+- Gradle runs in the dev shell rather than in the Nix sandbox. Everything it reads is pinned and it is offline, but
+  nothing stops it reading the host.
+- Kotlin's compiler for iOS is pinned, but on its first run it downloads its own LLVM and `libffi` from JetBrains into
+  `~/.konan`, outside Gradle and outside the lock. Both are fixed by the compiler's version, and neither is fetched by
+  hash.
 
 ## Licence
 

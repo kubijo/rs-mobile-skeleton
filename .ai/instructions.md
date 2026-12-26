@@ -6,7 +6,9 @@
 - `app.toml` is the one source for the app's name, identifier, version and platform levels. Never restate one of its
   values in a platform project; add it to `app.toml` and derive it.
 - `crates/core` holds all state and logic and does no I/O. It takes events and returns the effects it wants performed.
-  Platform shells perform effects and send the results back as events.
+  Whoever shows it performs the effects and sends the results back as events.
+- `kotlin/ui` holds every screen, once, for every platform. A platform adds only what cannot be shared, behind an
+  interface that module declares. Do not put a screen in a platform's own code.
 - Generated files (bindings, native libraries, Xcode projects, derived config) are never committed. Put disposable
   output under `.tmp/`.
 

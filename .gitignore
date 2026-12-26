@@ -17,10 +17,10 @@ target/
 *~
 .DS_Store
 
-# Android build output and Gradle caches
-android/**/build/
-android/.gradle/
-android/local.properties
+# Gradle build output and caches
+kotlin/**/build/
+kotlin/.gradle/
+kotlin/local.properties
 
 # The generated Xcode project and everything generated for it
 ios/App.xcodeproj/

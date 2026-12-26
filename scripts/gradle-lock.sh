@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Adds to `android/gradle.lock` every library and plugin the Gradle build resolves on this
+# Adds to `kotlin/gradle.lock` every library and plugin the Gradle build resolves on this
 # operating system, each with its hash.
 #
-# Runs inside the `android-lock` shell. This is the one time Gradle goes online; every other run
+# Runs inside the `gradle-lock` shell. This is the one time Gradle goes online; every other run
 # is offline against the repository Nix builds from the lock. The build runs for real here,
 # because Gradle only resolves some of what it needs once a task asks for it.
 #
@@ -11,8 +11,8 @@
 # To drop what is no longer used, delete the file and run this on both.
 set -euo pipefail
 
-: "${GRADLE_DIST:?run this through 'just android lock'}"
-: "${GRADLE_JDK:?run this through 'just android lock'}"
+: "${GRADLE_DIST:?run this through 'just dev lock'}"
+: "${GRADLE_JDK:?run this through 'just dev lock'}"
 
 # nixpkgs has kept Gradle's home in both places.
 home=""
@@ -39,8 +39,8 @@ if [ "$(uname -s)" = Darwin ]; then
     PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
     tasks=":ui:assembleSkeletonUIDebugXCFramework"
 else
-    : "${ANDROID_AAPT2:?run this through 'just android lock'}"
-    tasks=":app:assembleDebug,:app:lintDebug,:ui:jvmJar"
+    : "${ANDROID_AAPT2:?run this through 'just dev lock'}"
+    tasks=":android:assembleDebug,:android:lintDebug,:ui:jvmJar"
     arguments=("-Pandroid.aapt2FromMavenOverride=$ANDROID_AAPT2")
 fi
 
@@ -53,12 +53,12 @@ mkdir -p "$resolved"
 gradle2nix \
     --gradle-home "$home" \
     --gradle-jdk "$GRADLE_JDK" \
-    --project android \
+    --project kotlin \
     --out-dir "$resolved" \
     --task "$tasks" \
     -- ${arguments[@]+"${arguments[@]}"}
 
-lock=android/gradle.lock
+lock=kotlin/gradle.lock
 if [ -s "$lock" ]; then
     jq --sort-keys --slurp '.[0] * .[1]' "$lock" "$resolved/gradle.lock" >"$resolved/merged.lock"
     mv "$resolved/merged.lock" "$lock"

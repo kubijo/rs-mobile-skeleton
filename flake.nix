@@ -1,5 +1,5 @@
 {
-  description = "A Rust core with native SwiftUI and Jetpack Compose shells, bound with UniFFI";
+  description = "A Rust core under one Compose Multiplatform view, shown by Android and iOS, bound with UniFFI";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -254,27 +254,21 @@
             doCheck = false;
           };
 
-          # The Swift and Kotlin bindings, generated from the core's own library. `kmp/` is laid
-          # out as Gradle lays out a multiplatform module's source sets, with the C headers
-          # Kotlin reads on iOS beside them.
+          # The Kotlin bindings, generated from the core's own library: one interface for Android,
+          # iOS and the desktop. They are laid out as Gradle lays out a multiplatform module's
+          # source sets, with the C headers Kotlin reads on iOS beside them.
           bindings = craneLib.mkCargoDerivation (
             hostArgs
             // {
               pname = "skeleton-bindings";
               cargoArtifacts = hostDeps;
-              buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core --package uniffi-bindgen";
+              buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core";
               doInstallCargoArtifacts = false;
               installPhaseCommand = ''
-                library=target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}
-                target/debug/uniffi-bindgen generate \
-                  --library "$library" \
-                  --language swift \
-                  --no-format \
-                  --out-dir "$out/swift"
                 ${oxiktBindgen}/bin/uniffi-bindgen-kotlin-multiplatform \
-                  --library "$library" \
+                  --library target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
                   --package-name skeleton.core \
-                  --out-dir "$out/kmp"
+                  --out-dir "$out"
               '';
             }
           );
@@ -327,7 +321,7 @@
           # the `glyphs/` as Kotlin, and `app.toml` as `app.properties`.
           sharedInputs = pkgs.runCommand "skeleton-shared-inputs" { } ''
             mkdir -p $out
-            cp -r ${bindings}/kmp $out/bindings
+            cp -r ${bindings} $out/bindings
             cp -r ${tabGlyphsKotlin} $out/glyphs
             cp ${appConfig}/app.properties $out/
           '';
@@ -355,7 +349,7 @@
               # Which NFC application the phone answers for when it plays a card.
               application=$(sed -n 's/^application=//p' ${labIdentifiers})
               mkdir -p $out/res/xml
-              sed "s/@APPLICATION@/$application/" ${./android/lab-card.xml} > $out/res/xml/lab_card.xml
+              sed "s/@APPLICATION@/$application/" ${./kotlin/android/lab-card.xml} > $out/res/xml/lab_card.xml
             ''
           );
 
@@ -378,7 +372,7 @@
           iosInputs = pkgs.runCommand "skeleton-ios-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             ''
               mkdir -p $out/kotlin
-              cp -r ${bindings}/kmp/nativeInterop/cinterop/headers $out/kotlin/headers
+              cp -r ${bindings}/nativeInterop/cinterop/headers $out/kotlin/headers
             ''
             + lib.concatStrings (
               lib.mapAttrsToList (kotlinTarget: target: ''
@@ -519,9 +513,9 @@
           };
 
           # Every library and plugin the Android build resolves, fetched by Nix from
-          # `android/gradle.lock`. `just android lock` rewrites that file.
+          # `kotlin/gradle.lock`. `just dev lock` adds to that file.
           gradleRepo = gradle2nix.builders.${system}.buildMavenRepo {
-            lockFile = ./android/gradle.lock;
+            lockFile = ./kotlin/gradle.lock;
           };
           # Gradle that sees that repository and nothing else: offline, with every repository
           # the build names pointed at the store.
@@ -618,10 +612,10 @@
                 command = lib.getExe toolPkgs.detekt;
                 options = [
                   "--input"
-                  "android"
+                  "kotlin"
                   "--build-upon-default-config"
                   "--config"
-                  "${./android/detekt.yml}"
+                  "${./kotlin/detekt.yml}"
                 ];
               };
             };
@@ -748,7 +742,7 @@
                     rustToolchain
                   ]
                   ++ lib.optional (hasAndroid && android) gradle
-                  # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
+                  # Adds to `kotlin/gradle.lock`, which is the one time Gradle goes online.
                   # `jq` folds what one operating system resolved into what the other already had.
                   ++ lib.optionals lock [
                     gradle2nix.packages.${system}.gradle2nix
@@ -773,7 +767,7 @@
                 ANDROID_SDK_ROOT = androidSdk;
                 # What the emulator boots, in the SDK's own naming.
                 ANDROID_SYSTEM_IMAGE = "system-images;android-${emulatorPlatform};${androidImage};${androidAbi}";
-                # For `scripts/android-lock.sh`, which starts Gradle without the wrapper above.
+                # For `scripts/gradle-lock.sh`, which starts Gradle without the wrapper above.
                 GRADLE_DIST = pkgs.gradle_9.unwrapped or pkgs.gradle_9;
                 GRADLE_JDK = pkgs.jdk21;
                 ANDROID_AAPT2 = "${androidSdk}/build-tools/${app.android.build_tools}/aapt2";
@@ -818,7 +812,7 @@
             };
             # For work that touches neither Gradle nor the Android SDK.
             lean = shellFor { android = false; };
-            android-lock = shellFor { lock = true; };
+            gradle-lock = shellFor { lock = true; };
             # For building the radio bridge app: `just lab bridge`.
             flipper = pkgs.mkShell (
               {

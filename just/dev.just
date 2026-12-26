@@ -1,4 +1,4 @@
-# Development: checks, formatting, tests and generated bindings. Recipes run from the repo root.
+# Development: checks, formatting, tests, generated bindings and the Gradle lock. Recipes run from the repo root.
 set working-directory := '..'
 
 import 'common.just'
@@ -26,7 +26,7 @@ clippy:
 test:
     @nix build --no-link --print-build-logs .#checks.{{ system }}.tests
 
-# Generate the Swift and Kotlin bindings into `.tmp/bindings`.
+# Generate the Kotlin bindings to the Rust core into `.tmp/bindings`.
 bindings:
     @mkdir -p .tmp
     @nix build .#bindings --out-link .tmp/bindings
@@ -51,6 +51,13 @@ outdated *args:
 # Upgrade the Nix inputs.
 upgrade-nix *args:
     @nix flake update {{ args }}
+
+# Add to `kotlin/gradle.lock` what Gradle resolves on this machine, after changing a library or
+# plugin version. Linux resolves the Android app and the desktop, a Mac the iOS framework, so a
+# change to either wants this run on both. Needs the network.
+lock:
+    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }} inputs
+    @nix develop .#gradle-lock --command scripts/gradle-lock.sh
 
 # Upgrade the Rust dependencies within their declared requirements. Rewrites `Cargo.lock`, so it needs the network.
 upgrade-cargo *args:

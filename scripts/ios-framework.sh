@@ -13,9 +13,9 @@ output="$1"
 unset DEVELOPER_DIR SDKROOT
 PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
-gradle --project-dir android --no-daemon :ui:assembleSkeletonUIDebugXCFramework
+gradle --project-dir kotlin --no-daemon :ui:assembleSkeletonUIDebugXCFramework
 
-built=android/ui/build/XCFrameworks/debug/SkeletonUI.xcframework
+built=kotlin/ui/build/XCFrameworks/debug/SkeletonUI.xcframework
 if [ ! -d "$built" ]; then
     echo "Gradle left no framework at $built" >&2
     exit 1
