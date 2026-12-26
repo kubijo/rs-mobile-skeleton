@@ -33,8 +33,6 @@ kotlin {
         }
         minSdk = app("android.min_sdk").toInt()
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
-        // The tab glyphs travel as resources.
-        androidResources { enable = true }
     }
 
     // The desktop, which is where a component gallery shows these screens.
@@ -43,13 +41,14 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(bindings.resolve("commonMain/kotlin"))
+            // The tab glyphs, written out as Kotlin by Nix from the drawings in `assets/tabs`.
+            kotlin.srcDir(inputs.resolve("glyphs/commonMain/kotlin"))
             dependencies {
                 // Whoever shows `App` needs the runtime it is written against.
                 api(libs.compose.runtime)
                 implementation(libs.compose.foundation)
                 implementation(libs.compose.material3)
                 implementation(libs.compose.ui)
-                implementation(libs.compose.resources)
                 implementation(libs.coroutines.core)
                 // What the generated bindings are written against.
                 implementation(libs.oxikt.runtime)
@@ -69,24 +68,4 @@ kotlin {
             dependencies { implementation(libs.jna) }
         }
     }
-}
-
-// The glyphs are rendered by Nix from `assets/tabs`, once for every platform. What Nix builds is
-// read-only, and Compose's own copying keeps a file's permissions and then cannot replace it, so
-// they are copied once here into files Gradle may overwrite.
-val renderedGlyphs: File = inputs.resolve("composeResources")
-val glyphs =
-    tasks.register<Sync>("glyphs") {
-        from(renderedGlyphs)
-        into(layout.buildDirectory.dir("glyphs"))
-        filePermissions { unix("rw-r--r--") }
-        dirPermissions { unix("rwxr-xr-x") }
-    }
-
-compose.resources {
-    packageOfResClass = "skeleton.ui.res"
-    customDirectory(
-        sourceSetName = "commonMain",
-        directoryProvider = layout.dir(glyphs.map { it.destinationDir }),
-    )
 }
