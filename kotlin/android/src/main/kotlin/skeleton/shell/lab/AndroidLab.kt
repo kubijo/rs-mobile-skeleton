@@ -63,6 +63,7 @@ class AndroidLabPlatform(private val application: Application) : LabPlatform {
     var askForPermissions: ((List<String>) -> Unit)? = null
 
     private val central = BleCentral(application, labIdentifiers()) { report(it) }
+    private val ranger = UwbRanger(application) { report(it) }
     private val motion =
         Motion(application) { acceleration, rotation ->
             report(LabEvent.Moved(acceleration, rotation))
@@ -84,6 +85,8 @@ class AndroidLabPlatform(private val application: Application) : LabPlatform {
 
     override fun bluetooth(): Radio = central.radio()
 
+    override fun uwb(): Radio = ranger.radio()
+
     override fun nfc(): Radio {
         val adapter = NfcAdapter.getDefaultAdapter(application)
         val emulates =
@@ -97,13 +100,14 @@ class AndroidLabPlatform(private val application: Application) : LabPlatform {
         }
     }
 
-    override fun askForBluetooth() {
-        askForPermissions?.invoke(BleCentral.permissions())
+    override fun askForRadios() {
+        askForPermissions?.invoke(BleCentral.permissions() + ranger.permissions())
     }
 
     /** The person answered a prompt, or switched Bluetooth: tell the core where things stand. */
     fun permissionsAnswered() {
         report(LabEvent.BluetoothChanged(bluetooth()))
+        report(LabEvent.UwbChanged(uwb()))
         report(LabEvent.NfcChanged(nfc()))
     }
 
@@ -114,6 +118,13 @@ class AndroidLabPlatform(private val application: Application) : LabPlatform {
             is LabEffect.Connect -> central.connect(effect.reader)
             is LabEffect.Disconnect -> central.disconnect(effect.reader)
             is LabEffect.WriteResponse -> central.write(effect.reader, effect.bytes)
+            is LabEffect.PrepareRanging -> ranger.prepare(effect.reader)
+            is LabEffect.WriteRanging -> central.writeRanging(effect.reader, effect.bytes)
+            is LabEffect.StartFiraRanging -> ranger.start(effect.reader, effect.session)
+            // Android has no part in Apple's protocol, and never says it does.
+            is LabEffect.StartAppleRanging ->
+                report(LabEvent.RangingEnded(effect.reader, "not an iPhone"))
+            is LabEffect.StopRanging -> ranger.stop(effect.reader)
             is LabEffect.StartMotion -> motion.start()
             is LabEffect.StopMotion -> motion.stop()
             // The card service is always registered; the core's own switch decides whether it
@@ -127,6 +138,7 @@ class AndroidLabPlatform(private val application: Application) : LabPlatform {
     override fun close() {
         application.unregisterReceiver(bluetoothSwitched)
         central.close()
+        ranger.close()
         motion.stop()
     }
 }

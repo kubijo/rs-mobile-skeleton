@@ -50,6 +50,16 @@ jobs:
           name: lab-bridge
           path: .tmp/lab-bridge/*.fap
           if-no-files-found: error
+  # Temporary: regenerates Linux's Gradle lock and prints it.
+  lock-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+        with:
+          cache: false
+      - run: nix develop .#lean --command just dev lock
+      - run: scripts/ci-print-lock.sh kotlin/gradle.linux.lock
   android:
     runs-on: ubuntu-latest
     # The recorded walk is posted to the pull request, and its video is uploaded to the repository.

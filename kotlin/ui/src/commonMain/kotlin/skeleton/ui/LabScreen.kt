@@ -31,6 +31,7 @@ import skeleton.core.LabEvent
 import skeleton.core.LabView
 import skeleton.core.Link
 import skeleton.core.Radio
+import skeleton.core.Ranging
 import skeleton.core.ReaderView
 import skeleton.core.Trigger
 
@@ -51,12 +52,18 @@ fun LabScreen(model: LabModel) {
 
         Section("Bluetooth: ${view.bluetooth.words()}")
         if (view.bluetooth == Radio.UNAUTHORIZED) {
-            Button(onClick = model::askForBluetooth) { Text("Allow Bluetooth") }
+            Button(onClick = model::askForRadios) { Text("Allow Bluetooth") }
         }
         Toggle("Scan for readers", view.scanning) { model.send(LabEvent.ScanSwitched(it)) }
         Triggers(view.trigger) { model.send(LabEvent.TriggerChosen(it)) }
         if (view.readers.isEmpty()) Text("No readers heard.")
         view.readers.forEach { reader -> Reader(reader, model::send) }
+
+        Section("Ultra-wideband: ${view.uwb.words()}")
+        if (view.uwb == Radio.UNAUTHORIZED) {
+            Button(onClick = model::askForRadios) { Text("Allow ranging") }
+        }
+        Text("Measures the distance to a connected reader that has the radio too.")
 
         Section("Motion: ${if (view.moving) "moving" else "still"}")
         Text(
@@ -118,6 +125,7 @@ private fun Reader(reader: ReaderView, send: (LabEvent) -> Unit) {
                 reader.link.name.lowercase()
         )
         reader.verdict?.let { Text("Last verdict: $it") }
+        reader.ranging.words(reader.distance)?.let { Text("Distance: $it") }
         if (reader.link == Link.SEEN) {
             Button(onClick = { send(LabEvent.AuthenticateTapped(reader.reader)) }) {
                 Text("Authenticate")
@@ -172,6 +180,23 @@ private fun Radio.words(): String =
         Radio.OFF -> "switched off"
         Radio.ON -> "on"
     }
+
+/** Where ranging with a reader stands, or nothing when it was never asked for. */
+private fun Ranging.words(centimetres: UInt?): String? =
+    when (this) {
+        Ranging.OFF -> null
+        Ranging.ASKED -> "asked the reader"
+        Ranging.STARTING -> "waiting for the first measurement"
+        Ranging.MEASURING -> centimetres?.metres() ?: "measuring"
+        Ranging.REFUSED -> "not measured"
+    }
+
+/** Centimetres as metres to two decimal places. */
+private fun UInt.metres(): String {
+    val whole = this / HUNDRED.toUInt()
+    val rest = (this % HUNDRED.toUInt()).toString().padStart(2, '0')
+    return "$whole.$rest m"
+}
 
 private fun Trigger.words(): String =
     when (this) {

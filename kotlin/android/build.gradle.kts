@@ -65,4 +65,7 @@ dependencies {
     implementation(project(":ui"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel)
+    // The wireless lab's ranging, and the coroutines its results arrive on.
+    implementation(libs.core.uwb)
+    implementation(libs.coroutines.core)
 }

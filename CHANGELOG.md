@@ -46,7 +46,12 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
 - On an Apple Silicon Mac, the LLVM and `libffi` that Kotlin's compiler for iOS downloads for itself are fetched by hash
   and handed to it.
 - CI uploads the app as built for the iOS simulator, beside the Android debug APK.
-- CI keeps what Nix builds in the repository's GitHub Actions cache, so a job starts from the last run's store.
+- CI keeps what Nix builds in the repository's GitHub Actions cache, so a job starts from the last run's store. The
+  Android job goes without: with the cache on, its emulator dropped off `adb` in both runs that were tried.
+- Ultra-wideband ranging in the wireless lab. A phone and a reader agree on a session over one more Bluetooth
+  characteristic, then each measures the distance to the other. The phone shows it; the harness can challenge a phone
+  that comes within a metre. Android ranges through Jetpack's library and iOS through Nearby Interaction; the harness
+  drives a development board over the standard command interface, and its simulated phone walks up and away.
 
 ### Changed
 

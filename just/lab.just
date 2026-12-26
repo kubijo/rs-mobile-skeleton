@@ -15,6 +15,10 @@ simulate:
 bluez *args:
     @nix run .#lab-harness -- --bluez {{ args }}
 
+# The same, with the ultra-wideband board on serial port `port` measuring the distance to a phone.
+ranging port *args:
+    @nix run .#lab-harness -- --bluez --uwb {{ port }} {{ args }}
+
 # Build the radio bridge app into `.tmp/lab-bridge`, in the Nix sandbox, from the SDK and the
 # cross-compiler the flake pins. Those are fetched for x86_64 Linux only.
 bridge:

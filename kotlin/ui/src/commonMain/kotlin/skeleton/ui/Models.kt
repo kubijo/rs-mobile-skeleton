@@ -115,10 +115,11 @@ class LabModel(private val lab: Lab, private val platform: LabPlatform) {
      */
     fun refreshRadios() {
         send(LabEvent.BluetoothChanged(platform.bluetooth()))
+        send(LabEvent.UwbChanged(platform.uwb()))
         send(LabEvent.NfcChanged(platform.nfc()))
     }
 
-    fun askForBluetooth() = platform.askForBluetooth()
+    fun askForRadios() = platform.askForRadios()
 
     fun send(event: LabEvent) = show(lab.handle(event))
 

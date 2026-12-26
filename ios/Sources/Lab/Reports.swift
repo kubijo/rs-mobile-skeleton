@@ -20,6 +20,8 @@ enum RadioReport {
     case rssiRead(reader: String, rssi: Int16)
     case challengeReceived(reader: String, bytes: Data)
     case verdictReceived(reader: String, bytes: Data)
+    case rangingAvailable(reader: String)
+    case rangingReceived(reader: String, bytes: Data)
 }
 
 /// The lab's Bluetooth service and its characteristics, by identifier.
@@ -28,4 +30,5 @@ struct LabService {
     let challenge: String
     let response: String
     let verdict: String
+    let ranging: String
 }

@@ -111,6 +111,10 @@ class BleCentral(
         links[reader]?.respond(bytes)
     }
 
+    fun writeRanging(reader: String, bytes: ByteArray) {
+        links[reader]?.range(bytes)
+    }
+
     /** Lets go of everything, when the screen that owns this goes away. */
     fun close() {
         stopScan()

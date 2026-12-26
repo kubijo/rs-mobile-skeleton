@@ -25,7 +25,8 @@ It is an example to structure a real app on, not something to publish. Its ident
 | Wireless lab: radios on any device | Compiles; never run                                    |
 
 The app also carries a [wireless lab](docs/wireless-lab.md): a screen for trying Bluetooth and NFC exchanges with a door
-reader on real phones, with a terminal harness and a Flipper Zero app that play the reader.
+reader on real phones, and for measuring the distance to it over ultra-wideband, with a terminal harness and a Flipper
+Zero app that play the reader.
 
 ## How it fits together
 

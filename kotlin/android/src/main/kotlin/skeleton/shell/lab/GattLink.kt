@@ -21,7 +21,8 @@ private val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-800
  *
  * Once connected it finds the lab's service and asks to be notified of verdicts, then of
  * challenges: in that order, because a reader may challenge the moment it is asked for them. Only
- * then does it report the reader as connected.
+ * then does it report the reader as connected. A reader that also has the ranging characteristic is
+ * asked for its notifications last, and reported as able to range once it agrees.
  */
 @SuppressLint("MissingPermission")
 internal class GattLink(
@@ -33,6 +34,7 @@ internal class GattLink(
     private val challenge = UUID.fromString(identifiers.challenge)
     private val response = UUID.fromString(identifiers.response)
     private val verdict = UUID.fromString(identifiers.verdict)
+    private val ranging = UUID.fromString(identifiers.ranging)
 
     private var gatt: BluetoothGatt? = null
     private var ready = false
@@ -49,9 +51,13 @@ internal class GattLink(
         if (ready) gatt?.readRemoteRssi()
     }
 
-    fun respond(bytes: ByteArray) {
+    fun respond(bytes: ByteArray) = write(response, bytes)
+
+    fun range(bytes: ByteArray) = write(ranging, bytes)
+
+    private fun write(characteristic: UUID, bytes: ByteArray) {
         val gatt = gatt ?: return
-        val target = gatt.getService(service)?.getCharacteristic(response) ?: return
+        val target = gatt.getService(service)?.getCharacteristic(characteristic) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.writeCharacteristic(
                 target,
@@ -96,14 +102,25 @@ internal class GattLink(
         descriptor: BluetoothGattDescriptor,
         status: Int,
     ) {
-        when {
-            status != BluetoothGatt.GATT_SUCCESS -> fail(gatt, "notifications refused: $status")
-            descriptor.characteristic.uuid == verdict ->
-                if (!subscribe(gatt, challenge)) fail(gatt, "could not ask for challenges")
-            else -> {
-                ready = true
-                report(LabEvent.ReaderConnected(reader))
-            }
+        val granted = status == BluetoothGatt.GATT_SUCCESS
+        when (descriptor.characteristic.uuid) {
+            // Ranging is an extra: a reader that refuses it is still a reader.
+            ranging -> if (granted) report(LabEvent.RangingAvailable(reader))
+            verdict ->
+                if (!granted) {
+                    fail(gatt, "notifications refused: $status")
+                } else if (!subscribe(gatt, challenge)) {
+                    fail(gatt, "could not ask for challenges")
+                }
+            else ->
+                if (!granted) {
+                    fail(gatt, "notifications refused: $status")
+                } else {
+                    ready = true
+                    report(LabEvent.ReaderConnected(reader))
+                    // Nothing follows from this failing: most readers have no such radio.
+                    subscribe(gatt, ranging)
+                }
         }
     }
 
@@ -136,6 +153,7 @@ internal class GattLink(
         when (characteristic) {
             challenge -> report(LabEvent.ChallengeReceived(reader, value))
             verdict -> report(LabEvent.VerdictReceived(reader, value))
+            ranging -> report(LabEvent.RangingReceived(reader, value))
         }
     }
 

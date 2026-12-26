@@ -12,6 +12,7 @@ final class BleCentral: NSObject {
     private let challenge: CBUUID
     private let response: CBUUID
     private let verdict: CBUUID
+    private let ranging: CBUUID
 
     private var manager: CBCentralManager?
     private var peripherals: [String: CBPeripheral] = [:]
@@ -24,6 +25,7 @@ final class BleCentral: NSObject {
         challenge = CBUUID(string: identifiers.challenge)
         response = CBUUID(string: identifiers.response)
         verdict = CBUUID(string: identifiers.verdict)
+        ranging = CBUUID(string: identifiers.ranging)
     }
 
     /// Creates the manager, which is also what makes iOS ask the person for permission.
@@ -64,6 +66,14 @@ final class BleCentral: NSObject {
         guard
             let peripheral = peripherals[reader],
             let target = characteristic(response, of: peripheral)
+        else { return }
+        peripheral.writeValue(bytes, for: target, type: .withResponse)
+    }
+
+    func writeRanging(reader: String, bytes: Data) {
+        guard
+            let peripheral = peripherals[reader],
+            let target = characteristic(ranging, of: peripheral)
         else { return }
         peripheral.writeValue(bytes, for: target, type: .withResponse)
     }
@@ -149,7 +159,7 @@ extension BleCentral: CBPeripheralDelegate {
                 fail(peripheral, "the reader does not offer the lab's service")
                 return
             }
-            peripheral.discoverCharacteristics([challenge, response, verdict], for: found)
+            peripheral.discoverCharacteristics([challenge, response, verdict, ranging], for: found)
         }
     }
 
@@ -176,7 +186,12 @@ extension BleCentral: CBPeripheralDelegate {
         let subscribed = characteristic.uuid
         let failure = error?.localizedDescription
         MainActor.assumeIsolated {
-            if let failure {
+            if subscribed == ranging {
+                // Ranging is an extra: a reader that refuses it is still a reader.
+                if failure == nil {
+                    report(.rangingAvailable(reader: peripheral.identifier.uuidString))
+                }
+            } else if let failure {
                 fail(peripheral, "notifications refused: \(failure)")
             } else if subscribed == verdict {
                 guard let target = self.characteristic(challenge, of: peripheral) else {
@@ -188,6 +203,10 @@ extension BleCentral: CBPeripheralDelegate {
                 let reader = peripheral.identifier.uuidString
                 ready.insert(reader)
                 report(.readerConnected(reader: reader))
+                // Most readers have no such radio, and so no such characteristic.
+                if let extra = self.characteristic(ranging, of: peripheral) {
+                    peripheral.setNotifyValue(true, for: extra)
+                }
             }
         }
     }
@@ -205,6 +224,8 @@ extension BleCentral: CBPeripheralDelegate {
                 report(.challengeReceived(reader: reader, bytes: bytes))
             } else if changed == verdict {
                 report(.verdictReceived(reader: reader, bytes: bytes))
+            } else if changed == ranging {
+                report(.rangingReceived(reader: reader, bytes: bytes))
             }
         }
     }

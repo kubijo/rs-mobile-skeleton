@@ -44,6 +44,7 @@ targets:
         # What iOS shows when the wireless lab first asks for each of these.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The wireless lab scans for test readers and connects to them.
         INFOPLIST_KEY_NSMotionUsageDescription: The wireless lab shows how the phone is moving.
+        INFOPLIST_KEY_NSNearbyInteractionUsageDescription: The wireless lab measures the distance to test readers.
         # Card emulation needs an entitlement Apple grants on application, so `app.toml` decides
         # whether it is signed in: the setting below resolves to one of the two that follow it.
         CODE_SIGN_ENTITLEMENTS: $(ENTITLEMENTS_$(IOS_CARD_EMULATION))

@@ -21,14 +21,17 @@ interface LabPlatform {
     /** What Bluetooth can do right now. */
     fun bluetooth(): Radio
 
+    /** What ultra-wideband ranging can do right now. */
+    fun uwb(): Radio
+
     /** What NFC card emulation can do right now. */
     fun nfc(): Radio
 
     /**
-     * Asks the person to allow Bluetooth. The platform reports [LabEvent.BluetoothChanged] once
-     * they have answered.
+     * Asks the person to allow the radios that need allowing. The platform reports
+     * [LabEvent.BluetoothChanged] and [LabEvent.UwbChanged] once they have answered.
      */
-    fun askForBluetooth()
+    fun askForRadios()
 
     /** Does one thing the core asked for. */
     fun perform(effect: LabEffect)

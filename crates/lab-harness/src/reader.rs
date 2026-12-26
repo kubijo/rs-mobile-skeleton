@@ -297,7 +297,7 @@ impl Reader {
                 key.copy_from_slice(&random[4..4 + KEY_LEN]);
                 let session = Session {
                     // Zero means "no session" to more than one radio.
-                    id: u32::from_le_bytes(id).max(1),
+                    id: (u32::from_le_bytes(id) & 0x7FFF_FFFF).max(1),
                     channel: CHANNEL,
                     preamble: PREAMBLE,
                     reader: READER_ADDRESS,
