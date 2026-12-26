@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/app-config", "crates/core", "crates/lab-harness", "crates/lab-protocol"]
+
+[workspace.package]
+# The app's version lives in `app.toml`; these crates are never published, so theirs stays at zero.
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kubijo/rs-mobile-skeleton"
+
+[workspace.dependencies]
+# One version for the runtime, the build-time scaffolding and the binding generator:
+# bindings from one version do not load a library built with another. Held at exactly the version
+# the Kotlin Multiplatform generator (OxiKT) is written against: its output follows one release's
+# layout, so this moves when that generator does.
+uniffi = "=0.32.0"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+# The settings, as the text a device keeps.
+serde_json = "1"
+# The lab protocol's keyed hash.
+hmac = "0.12"
+sha2 = "0.10"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+# The library ships inside two apps; size matters more than the last few percent of speed.
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

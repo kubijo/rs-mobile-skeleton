@@ -1,0 +1,45 @@
+# The one source for what the platforms share: naming, identifiers, versions and platform levels.
+# The Rust core reads it at build time, the flake installs the SDK it names,
+# and the platform projects derive their settings from it.
+# Nothing here is restated anywhere else in the repository.
+
+[app]
+# Shown under the icon and in the app's own UI.
+name = "Skeleton"
+# The iOS bundle identifier and the Android application ID.
+# `com.example` cannot be published to a store, which suits an example.
+id = "com.example.skeleton"
+# The version users see.
+version = "0.1.0"
+# Counts up with every build handed to a device or a store.
+build = 1
+
+[android]
+# The oldest Android the app installs on. Not below 26: the generated Kotlin bindings use java.time.
+min_sdk = 26
+# The Android whose behaviour the app is written for.
+target_sdk = 36
+# The Android whose APIs the app is compiled against, as the number and the minor release Google
+# publishes between two numbers. The flake installs this platform. The shared view's toolkit
+# (Compose Multiplatform) sets the floor here.
+compile_sdk = 37
+compile_sdk_minor = 1
+# The SDK build tools. The flake installs this version.
+build_tools = "36.0.0"
+
+[ios]
+# The oldest iOS the app installs on.
+deployment_target = "17.0"
+# The Apple developer team that signs device builds. Empty builds unsigned, for the simulator.
+development_team = ""
+# Sign in the entitlement that lets the wireless lab play an NFC card. Apple grants it on
+# application, to organisations in the European Economic Area; without the grant, signing fails.
+card_emulation = false
+# The Xcode the app is built with, as `major` or `major.minor`. Nix cannot install Xcode,
+# so the build refuses any other version instead.
+xcode = "26"
+
+[icon]
+# The one drawing both apps take their icon from. Square, and opaque edge to edge:
+# each platform cuts its own shape out of it.
+source = "assets/icon.svg"

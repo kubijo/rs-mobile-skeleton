@@ -1,0 +1,31 @@
+[package]
+name = "lab-harness"
+description = "The wireless lab's reader: a terminal program that drives a radio bridge as the other side of the phone's exchanges."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+crossterm = "0.29"
+# Talks to the bridge over USB, in the device's own remote-control protocol.
+flipper-rpc = { version = "0.9.5", default-features = false, features = ["proto"] }
+getrandom = "0.3"
+prost = "0.14"
+lab-protocol = { path = "../lab-protocol" }
+ratatui = "0.30"
+# Without its default features it needs no system library, which keeps the Nix build plain.
+serialport = { version = "4", default-features = false }
+
+
+# The Bluetooth adapter of a Linux machine as the bridge, through BlueZ: `--bluez`.
+[target.'cfg(target_os = "linux")'.dependencies]
+bluer = { version = "0.17", features = ["bluetoothd"] }
+# BlueZ is spoken to over D-Bus. Built from its source here, so no system library is needed.
+dbus = { version = "0.9", features = ["vendored"] }
+futures = "0.3"
+tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }
+
+[lints]
+workspace = true

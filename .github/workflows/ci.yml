@@ -1,0 +1,128 @@
+name: CI
+on:
+  # A branch is built through its pull request; building its pushes too would run everything twice.
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+      # Every tracked file is formatted and linted, or named in the flake with the reason it is not.
+      - run: nix run .#coverage -- --check
+      # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
+      - run: nix flake check -L
+      # The check only names the files a formatter would change; this shows the change itself.
+      - if: failure()
+        run: nix fmt
+      - if: failure()
+        run: git diff
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+      # The recipe listing is itself a recipe, so it is worth knowing it runs.
+      - run: nix develop .#lean --command just
+      - run: nix develop .#lean --command just dev clippy
+      - run: nix develop .#lean --command just dev test
+      # Both generators run on every push, so a core change that cannot cross the boundary fails here
+      # rather than in a platform build.
+      - run: nix develop .#lean --command just dev bindings
+      # The iOS half of the core needs nothing of Apple's, so it is built here as well as on the Mac.
+      - run: nix develop .#lean --command just ios inputs
+  bridge:
+    # The wireless lab's radio bridge, an app for the device that has the radios.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+      # The reader, against a phone inside the program: no radio, but every step of both exchanges.
+      - run: nix build .#lab-harness
+      - run: nix develop .#flipper --command just lab bridge
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lab-bridge
+          path: .tmp/lab-bridge/*.fap
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    # The recorded walk is posted to the pull request, and its video is uploaded to the repository.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      # Twice out of twice with the cache on, the emulator dropped off adb as the app first started,
+      # and again on the retry. Without it that had not happened, so this job goes without.
+      - uses: ./.github/actions/nix
+        with:
+          cache: false
+      - run: nix develop --command just android build
+      - run: nix develop --command just android lint
+      # The shared view on the desktop JVM, calling the Rust core through the bindings.
+      - run: nix develop --command just dev desktop
+      - id: app
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-debug-apk
+          path: kotlin/android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      # The app, started on an emulator and walked through everything it does, on video.
+      - run: scripts/ci-enable-kvm.sh
+      - run: nix develop --command just android ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-ui
+          path: |
+            .tmp/ui/android
+            .tmp/android/emulator.log
+          include-hidden-files: true
+          if-no-files-found: warn
+      # A pull request from a fork gets a token that may not write, so it is skipped there.
+      - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ steps.app.outputs.artifact-url }}
+  ios:
+    # Xcode comes with the runner; everything else comes from the flake, as on a developer's Mac.
+    runs-on: macos-latest
+    # A Mac runner can take a quarter of an hour to arrive and the job half an hour to run, so a
+    # pull request gets it only when it carries the label `ios`. A push to `main` always does.
+    if: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ios') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+      - run: nix develop .#lean --command just ios build
+      # The app as built for the simulator: unzip it and drop it on a running one to try it.
+      # A build for a phone would have to be signed, and this job has no identity to sign with.
+      - id: app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-app
+          path: .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app
+          if-no-files-found: error
+      # The app, started on a simulator and walked through everything it does, on video.
+      - run: nix develop .#lean --command just ios ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-ui
+          path: .tmp/ui/ios
+          include-hidden-files: true
+          if-no-files-found: warn
+      - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: scripts/ci-publish-ui.sh ios ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ steps.app.outputs.artifact-url }}

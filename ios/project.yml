@@ -1,0 +1,60 @@
+# The Xcode project is generated from this file and from `app.toml`. It is never committed:
+# a setting changed in Xcode's own UI is lost at the next generation, so it belongs here.
+name: App
+options:
+  createIntermediateGroups: true
+# `app.toml` as build settings, written by `just ios project`.
+configFiles:
+  Debug: Generated/App.xcconfig
+  Release: Generated/App.xcconfig
+targets:
+  # The target's name is the code's, not the app's: users see `APP_NAME`.
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      # The icon in it is rendered from the drawing `app.toml` names.
+      - Assets.xcassets
+    dependencies:
+      # Every screen, with the Rust core inside: the shared view, built by Gradle as a static
+      # framework for devices and for the simulator.
+      - framework: Generated/SkeletonUI.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        MARKETING_VERSION: $(APP_VERSION)
+        CURRENT_PROJECT_VERSION: $(APP_BUILD)
+        IPHONEOS_DEPLOYMENT_TARGET: $(IOS_DEPLOYMENT_TARGET)
+        # Empty builds unsigned, which the simulator accepts. A device build needs a team.
+        DEVELOPMENT_TEAM: $(IOS_DEVELOPMENT_TEAM)
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        # The core is built for Apple Silicon simulators only.
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
+        # Lets the shared view draw at the screen's full refresh rate on phones that have one.
+        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: true
+        # The shared view's toolkit is C++ underneath.
+        OTHER_LDFLAGS: -lc++
+        # What iOS shows when the wireless lab first asks for each of these.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The wireless lab scans for test readers and connects to them.
+        INFOPLIST_KEY_NSMotionUsageDescription: The wireless lab shows how the phone is moving.
+        INFOPLIST_KEY_NSNearbyInteractionUsageDescription: The wireless lab measures the distance to test readers.
+        # Card emulation needs an entitlement Apple grants on application, so `app.toml` decides
+        # whether it is signed in: the setting below resolves to one of the two that follow it.
+        CODE_SIGN_ENTITLEMENTS: $(ENTITLEMENTS_$(IOS_CARD_EMULATION))
+        ENTITLEMENTS_true: CardEmulation.entitlements
+        ENTITLEMENTS_false: ""
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+# Named here so a command-line build finds it without Xcode having opened the project first.
+schemes:
+  App:
+    build:
+      targets:
+        App: all

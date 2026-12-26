@@ -1,0 +1,32 @@
+# Build artifacts
+result**
+target/
+
+# Everything generated: builds, bindings, derived config, tool caches
+.tmp/
+
+# AI
+.claude/*.local.*
+
+# IDE
+.direnv
+.idea
+
+# Misc artifacts
+*.log
+*~
+.DS_Store
+
+# Gradle build output and caches
+kotlin/**/build/
+kotlin/.gradle/
+kotlin/local.properties
+
+# The generated Xcode project and everything generated for it
+ios/App.xcodeproj/
+ios/Assets.xcassets/AppIcon.appiconset/icon.png
+ios/Generated/
+
+# The bridge app's build output and the editor settings its build tool writes
+flipper/**/.vscode/
+flipper/**/dist/
