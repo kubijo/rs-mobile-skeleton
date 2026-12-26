@@ -34,6 +34,10 @@ reader on real phones, with a terminal harness and a Flipper Zero app that play 
   back and performs the effects it asks for, then reports their results as further events. The example is a lock that
   opens on request and closes again on its own: closing later needs a timer, timers belong to the platform, so the core
   asks for one and waits to be told it fired.
+- **The bar of tabs** is the example of shared looks. Each shell builds it from its own views (Compose's rows, SwiftUI's
+  stacks), and takes from the core which tabs there are, which is selected, and one set of measurements and colours. Its
+  glyphs are drawn once, in `assets/tabs`, and rendered for each platform by the flake. Only the typeface differs: each
+  platform sets the titles in its own.
 - **`crates/app-config`** parses and validates `app.toml`, and prints it in the form each platform's build reads.
 - **`crates/uniffi-bindgen`** generates the Swift and Kotlin bindings at the same UniFFI version the core is built with.
 - **The flake** builds the Rust core for each platform and generates its bindings, as Nix derivations made with
@@ -68,6 +72,10 @@ just android run
 just ios build
 just ios run
 
+# On macOS: sign the app and put it on the iPhone plugged in. It stops at each thing in the way
+# (no signing team, no paired phone, Developer Mode off) and says what to do about it.
+just ios device
+
 # Start the app on a headless emulator or simulator, walk it through `ui/flow.yaml`,
 # and leave a video at `.tmp/ui/<platform>/recording.mp4`.
 just android ui
@@ -89,7 +97,8 @@ Pinned by `flake.lock`, `rust-toolchain.toml`, `Cargo.lock` and `android/gradle.
 - every Gradle plugin and library. Gradle runs offline against a repository Nix builds from `android/gradle.lock`, so it
   cannot fetch anything the lock does not name;
 - every crate the shipped core is built from. Nix fetches them from `Cargo.lock` and builds the core in its sandbox, for
-  Android and for iOS alike: the iOS static libraries need nothing of Apple's and build on Linux too.
+  Android and for iOS alike: the iOS static libraries need nothing of Apple's and build on Linux too;
+- on x86_64 Linux, the Flipper firmware's SDK and cross-compiler the wireless lab's bridge app is built with.
 
 Best effort, because Apple distributes none of it in a form Nix may fetch:
 

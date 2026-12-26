@@ -15,23 +15,25 @@ simulate:
 bluez *args:
     @nix run .#lab-harness -- --bluez {{ args }}
 
+
+# Build the radio bridge app into `.tmp/lab-bridge`, in the Nix sandbox, from the SDK and the
+# cross-compiler the flake pins. Those are fetched for x86_64 Linux only.
+bridge:
+    @mkdir -p .tmp
+    @nix build .#lab-bridge --out-link .tmp/lab-bridge
+
 # The repo's root, which recipes that change directory still need.
 root := `pwd`
 
-# The firmware's build tool, kept to this repo: its SDK and compiler land in `.tmp/ufbt`.
-ufbt := 'nix develop ' + quote(root) + '#flipper --command env UFBT_HOME=' + quote(root / '.tmp/ufbt') + ' ufbt'
+# The firmware's build tool, kept to this repo: what it unpacks and builds lands in `.tmp/ufbt`.
+ufbt-shell := 'nix develop ' + quote(root) + '#flipper --command env UFBT_HOME=' + quote(root / '.tmp/ufbt')
 
-# The firmware whose SDK the bridge app is built against.
+# The firmware whose SDK the tool downloads where the flake pins none.
 firmware := 'https://up.unleashedflip.com/directory.json'
 
-# Fetch the firmware's SDK and cross-compiler. Needs the network; neither comes from Nix.
-sdk:
-    @{{ ufbt }} update --index-url={{ firmware }}
-
-# Build the radio bridge app into `flipper/lab_bridge/dist`.
-bridge: sdk
-    @cd flipper/lab_bridge && {{ ufbt }}
-
-# Build the bridge app, then install and start it on the device plugged into this machine.
-bridge-install: sdk
-    @cd flipper/lab_bridge && {{ ufbt }} launch
+# Build the bridge app with the build tool itself, then install and start it on the device plugged
+# into this machine. Reaching the device means working outside the sandbox; on x86_64 Linux the
+# SDK and the compiler are still the pinned ones, and elsewhere the tool downloads its own.
+bridge-install:
+    @{{ ufbt-shell }} {{ quote(root / 'scripts/flipper-sdk.sh') }} {{ firmware }}
+    @cd flipper/lab_bridge && {{ ufbt-shell }} ufbt launch

@@ -415,9 +415,8 @@
             ''
           );
 
-          # The firmware maker's tool for building one app against a firmware's SDK. The tool is
-          # pinned here; the SDK and the cross-compiler it then downloads are not Nix's, and are
-          # built for an ordinary Linux or macOS: see the README.
+          # The firmware maker's tool for building one app against a firmware's SDK. Left to
+          # itself it downloads that SDK and a cross-compiler; below, Nix fetches both instead.
           pythonWheel =
             {
               pname,
@@ -458,6 +457,63 @@
                   mainProgram = "ufbt";
                 };
               });
+
+          # What that tool would otherwise download, fetched by Nix by its hash instead: the
+          # firmware's SDK for apps, and the cross-compiler the firmware's maker builds it with.
+          # Both are for one firmware release, named here; a newer firmware means new hashes.
+          flipperFirmware = "unlshd-098";
+          flipperSdk = pkgs.fetchurl {
+            url = "https://unleashedflip.com/fw/${flipperFirmware}/flipper-z-f7-sdk-${flipperFirmware}.zip";
+            sha256 = "0bf7890db76aa8422816eb3efda02d4ce4b35b79f872831ec00137278e827033";
+          };
+          # The compiler comes as programs built for an ordinary Linux, so they are pointed at
+          # Nix's libraries before they can run here. Its debugger and flashing tools want
+          # libraries nothing in this repo uses them for; those are left unresolved.
+          flipperToolchain = pkgs.stdenv.mkDerivation {
+            pname = "flipper-toolchain";
+            version = "39";
+            src = pkgs.fetchurl {
+              url = "https://update.flipperzero.one/builds/toolchain/gcc-arm-none-eabi-12.3-x86_64-linux-flipper-39.tar.gz";
+              sha256 = "c044c59233f66f6efcf854affe2d5e09dbad04d68709d513bc760b1d98895853";
+            };
+            nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+            buildInputs = [
+              pkgs.stdenv.cc.cc.lib
+              pkgs.zlib
+              pkgs.ncurses
+            ];
+            autoPatchelfIgnoreMissingDeps = true;
+            dontConfigure = true;
+            dontBuild = true;
+            dontStrip = true;
+            # The firmware's scripts look for it under `toolchain/` and the machine's kind.
+            installPhase = ''
+              mkdir -p $out/toolchain
+              cp -r . $out/toolchain/x86_64-linux
+            '';
+          };
+          # Where those two exist, which is on the one kind of machine the compiler is fetched for.
+          flipperPinned = system == "x86_64-linux";
+          # The radio bridge app, built in the sandbox from those and nothing else.
+          labBridge = pkgs.stdenv.mkDerivation {
+            pname = "lab-bridge";
+            version = flipperFirmware;
+            src = ./flipper/lab_bridge;
+            nativeBuildInputs = [ ufbt ];
+            dontConfigure = true;
+            buildPhase = ''
+              export HOME=$TMPDIR
+              export UFBT_HOME=$TMPDIR/ufbt
+              export FBT_TOOLCHAIN_PATH=${flipperToolchain}
+              export FBT_NO_SYNC=1
+              ufbt update --local ${flipperSdk} --hw-target f7
+              ufbt
+            '';
+            installPhase = ''
+              mkdir -p $out
+              cp dist/*.fap $out/
+            '';
+          };
 
           # GitHub's own tool for attaching a report to a pull request; CI posts the recorded walk with it.
           ghPrArtifact = pkgs.buildGoModule {
@@ -752,7 +808,8 @@
             ios-inputs = iosInputs;
             gh-pr-artifact = ghPrArtifact;
           }
-          // lib.optionalAttrs hasAndroid { android-inputs = androidInputs; };
+          // lib.optionalAttrs hasAndroid { android-inputs = androidInputs; }
+          // lib.optionalAttrs flipperPinned { lab-bridge = labBridge; };
 
           devShells = {
             default = shellFor { };
@@ -768,12 +825,21 @@
             lean = shellFor { android = false; };
             android-lock = shellFor { lock = true; };
             # For building the radio bridge app: `just lab bridge`.
-            flipper = pkgs.mkShell {
-              packages = [
-                pkgs.just
-                ufbt
-              ];
-            };
+            flipper = pkgs.mkShell (
+              {
+                packages = [
+                  pkgs.just
+                  ufbt
+                ];
+              }
+              # Installing the app on a device has to happen outside the sandbox, where the USB
+              # port is. These make the build tool use the same pinned SDK and compiler there.
+              // lib.optionalAttrs flipperPinned {
+                FLIPPER_SDK = flipperSdk;
+                FBT_TOOLCHAIN_PATH = flipperToolchain;
+                FBT_NO_SYNC = 1;
+              }
+            );
           };
         }
       );

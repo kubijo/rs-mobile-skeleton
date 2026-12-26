@@ -51,7 +51,7 @@ card, and `p` enrols another passphrase. The bridge's OK button is the touch on 
 # The harness with no hardware: a phone inside the program answers it.
 just lab simulate
 
-# Build the bridge app, then install and start it on the Flipper plugged in over USB.
+# Build the bridge app with the pinned SDK, then install and start it on the Flipper plugged in over USB.
 just lab bridge-install
 
 # The harness against that Flipper. Close any other program holding its serial port first.
@@ -82,7 +82,8 @@ find faults there.
   `ios/Sources/Lab/Card.swift`; `ios.card_emulation` in `app.toml` signs the entitlement in. Without it the screen says
   NFC is not available, and a free personal team cannot sign with it at all.
 - **iOS hides a reader's address**, so the lab screen names a reader by an identifier that differs from phone to phone.
-- **The bridge's SDK and compiler** are downloaded by the firmware's build tool, from the firmware's own servers, and
-  run only on an ordinary Linux or macOS. The tool is pinned by the flake; what it downloads is not.
+- **The bridge app is pinned on x86_64 Linux only.** There the flake fetches the firmware's SDK and its cross-compiler
+  by hash and builds the app in the sandbox. On a Mac, or on ARM Linux, the firmware's build tool downloads its own,
+  whatever is newest, because the flake names no compiler for those.
 - **One phone at a time** connects to the Flipper over Bluetooth. For several at once, use this machine's own adapter
   instead: `just lab bluez`. It is Linux only, because it drives BlueZ, and it has no NFC.
