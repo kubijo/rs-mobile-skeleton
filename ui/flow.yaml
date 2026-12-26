@@ -48,6 +48,7 @@ appId: ${APP_ID}
 # The setting was kept: the app, stopped and started again, comes back dark.
 - launchApp
 - assertVisible: Locked
+- waitForAnimationToEnd
 - takeScreenshot: 5-key-dark
 - tapOn: About
 - assertVisible: "Appearance: Dark"
@@ -55,4 +56,6 @@ appId: ${APP_ID}
 # The lab's tab comes last and is only looked at: opening it can make iOS ask for Bluetooth, and
 # a walk has nobody to answer.
 - tapOn: Lab
+- assertVisible: Wireless lab
+- waitForAnimationToEnd
 - takeScreenshot: 6-lab-dark
