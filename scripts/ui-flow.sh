@@ -59,6 +59,9 @@ if [ -n "$recorded" ]; then
     mv "$recorded" "$out/recording.mp4"
 fi
 
+# Its screenshots likewise: Maestro files them deep inside its report.
+find "$out/report" "$root/ui" -name '*.png' -path '*takeScreenshot*' -exec mv {} "$out/" \; 2>/dev/null || true
+
 find "$out" -type f -exec ls -l {} +
 if [ "$status" -ne 0 ] && [ -f "$out/report/maestro.log" ]; then
     # Maestro prints only the step that failed; the reason is in its log.
