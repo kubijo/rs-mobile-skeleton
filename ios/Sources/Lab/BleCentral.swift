@@ -7,7 +7,7 @@ import Foundation
 /// A reader is known by the identifier iOS gives its peripheral; iOS does not reveal addresses.
 @MainActor
 final class BleCentral: NSObject {
-    private let report: (LabEvent) -> Void
+    private let report: (RadioReport) -> Void
     private let service: CBUUID
     private let challenge: CBUUID
     private let response: CBUUID
@@ -18,7 +18,7 @@ final class BleCentral: NSObject {
     private var ready: Set<String> = []
     private var rssiTimer: Timer?
 
-    init(identifiers: LabIdentifiers, report: @escaping (LabEvent) -> Void) {
+    init(identifiers: LabService, report: @escaping (RadioReport) -> Void) {
         self.report = report
         service = CBUUID(string: identifiers.service)
         challenge = CBUUID(string: identifiers.challenge)
@@ -89,7 +89,7 @@ final class BleCentral: NSObject {
 
 extension BleCentral: CBCentralManagerDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        let radio: Radio =
+        let radio: RadioState =
             switch central.state {
             case .poweredOn: .on
             case .poweredOff: .off

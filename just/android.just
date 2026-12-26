@@ -8,10 +8,12 @@ gradle := 'just in-shell gradle --project-dir android --no-daemon'
 # The shell that also has the emulator, the image it boots, and Maestro.
 ui-shell := 'nix develop .#android-ui --command'
 
-# What Gradle is handed rather than makes, built by Nix and linked where Gradle reads it:
-# the Rust core for each Android CPU, its Kotlin bindings, the icon, and `app.toml` as properties.
+# What Gradle is handed rather than makes, built by Nix and linked where Gradle reads it.
+# For the shared view: the core's Kotlin bindings, the tab glyphs and `app.toml` as properties.
+# For Android alone: the Rust core for each Android CPU, and the icon.
 inputs:
-    @mkdir -p .tmp/android
+    @mkdir -p .tmp/android .tmp/shared
+    @nix build .#shared-inputs --out-link .tmp/shared/inputs
     @nix build .#android-inputs --out-link .tmp/android/inputs
 
 # Build the debug app around the Rust core.

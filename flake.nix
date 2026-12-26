@@ -34,12 +34,9 @@
     }:
     let
       inherit (builtins)
-        attrNames
         fromTOML
-        readDir
         readFile
         replaceStrings
-        toJSON
         toString
         ;
       inherit (nixpkgs) lib;
@@ -317,49 +314,26 @@
             xxhdpi = 324;
             xxxhdpi = 432;
           };
-          # The tab bar's glyphs: every drawing in `assets/tabs`, by name. Both platforms get the
-          # same shapes, as images each tints itself. A side is 24 of each platform's layout units.
-          tabGlyphs = map (lib.removeSuffix ".svg") (attrNames (readDir ./assets/tabs));
-          tabGlyph = name: ./assets/tabs + "/${name}.svg";
-          # The same drawings as Kotlin, for the shared view: it draws them as shapes, at any size,
-          # with no resource system between a platform and its glyphs.
+          # The tab bar's glyphs: the drawings in `assets/tabs`, written out as Kotlin for the
+          # shared view. It draws them as shapes, at any size, with no resource system between a
+          # platform and its glyphs.
           tabGlyphsKotlin = pkgs.runCommand "skeleton-tab-glyphs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
             mkdir -p $out/commonMain/kotlin/skeleton/ui
             python3 ${./scripts/glyphs-to-kotlin.py} ${./assets/tabs} \
               > $out/commonMain/kotlin/skeleton/ui/TabGlyphData.kt
           '';
-          # The same at each scale an iPhone's screen comes in.
-          iosGlyphScales = [
-            1
-            2
-            3
-          ];
-          iosGlyphFile = name: scale: "tab_${name}@${toString scale}x.png";
-          # What an asset catalog wants beside the images: which file is which scale, and that
-          # the image is a shape to be tinted, not a picture.
-          iosGlyphContents =
-            name:
-            pkgs.writeText "Contents.json" (toJSON {
-              images = map (scale: {
-                idiom = "universal";
-                scale = "${toString scale}x";
-                filename = iosGlyphFile name scale;
-              }) iosGlyphScales;
-              info = {
-                author = "xcode";
-                version = 1;
-              };
-              properties.template-rendering-intent = "template";
-            });
-          iosCatalogContents = pkgs.writeText "Contents.json" (toJSON {
-            info = {
-              author = "xcode";
-              version = 1;
-            };
-          });
 
-          # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `bindings/`
-          # and `glyphs/` as Kotlin, `res/` with the icon, and `app.properties`.
+          # What the shared view's build is handed on every platform: the core's `bindings/` and
+          # the `glyphs/` as Kotlin, and `app.toml` as `app.properties`.
+          sharedInputs = pkgs.runCommand "skeleton-shared-inputs" { } ''
+            mkdir -p $out
+            cp -r ${bindings}/kmp $out/bindings
+            cp -r ${tabGlyphsKotlin} $out/glyphs
+            cp ${appConfig}/app.properties $out/
+          '';
+
+          # What the Android app is handed on top of that: `jniLibs/CPU/libskeleton_core.so`, and
+          # `res/` with the icon and the card service's description.
           androidInputs = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             lib.concatStrings (
               lib.mapAttrsToList (abi: target: ''
@@ -378,10 +352,6 @@
               ) androidIconSizes
             )
             + ''
-              cp -r ${bindings}/kmp $out/bindings
-              cp -r ${tabGlyphsKotlin} $out/glyphs
-              cp ${appConfig}/app.properties $out/
-
               # Which NFC application the phone answers for when it plays a card.
               application=$(sed -n 's/^application=//p' ${labIdentifiers})
               mkdir -p $out/res/xml
@@ -389,13 +359,15 @@
             ''
           );
 
-          # Everything Xcode is handed rather than makes: a static library per target, `swift/`,
-          # `icon.png` at the one size Xcode derives every other from, and `App.xcconfig`.
+          # What the iOS build is handed: the core as a static library per target, with `kotlin/`
+          # telling Kotlin how to call and link each one; `icon.png` at the one size Xcode derives
+          # every other from; and `App.xcconfig`.
           # A static library is not linked, so no Apple tool or SDK takes part and Linux can build it too.
-          iosTargets = [
-            "aarch64-apple-ios"
-            "aarch64-apple-ios-sim"
-          ];
+          # Kotlin's name for each iOS target, and Rust's.
+          iosTargets = {
+            iosArm64 = "aarch64-apple-ios";
+            iosSimulatorArm64 = "aarch64-apple-ios-sim";
+          };
           iosCoreFor =
             target:
             coreFor {
@@ -404,35 +376,24 @@
               extension = "a";
             };
           iosInputs = pkgs.runCommand "skeleton-ios-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
-            lib.concatMapStrings (target: ''
-              mkdir -p $out/${target}
-              cp ${iosCoreFor target}/lib/libskeleton_core.a $out/${target}/
-            '') iosTargets
-            + ''
-              mkdir -p $out/Tabs.xcassets
-              cp ${iosCatalogContents} $out/Tabs.xcassets/Contents.json
             ''
-            + lib.concatMapStrings (
-              name:
-              let
-                set = "$out/Tabs.xcassets/tab_${name}.imageset";
-              in
-              ''
-                mkdir -p ${set}
-                cp ${iosGlyphContents name} ${set}/Contents.json
-              ''
-              + lib.concatMapStrings (
-                scale:
-                let
-                  pixels = toString (24 * scale);
-                in
-                ''
-                  resvg --width ${pixels} --height ${pixels} ${tabGlyph name} ${set}/${iosGlyphFile name scale}
-                ''
-              ) iosGlyphScales
-            ) tabGlyphs
+              mkdir -p $out/kotlin
+              cp -r ${bindings}/kmp/nativeInterop/cinterop/headers $out/kotlin/headers
+            ''
+            + lib.concatStrings (
+              lib.mapAttrsToList (kotlinTarget: target: ''
+                mkdir -p $out/${target}
+                cp ${iosCoreFor target}/lib/libskeleton_core.a $out/${target}/
+                # The C declarations Kotlin calls the core through, and the library they are in.
+                {
+                  echo "staticLibraries = libskeleton_core.a"
+                  echo "libraryPaths = $out/${target}"
+                  echo "headers = $out/kotlin/headers/skeleton_core/skeleton_core.h $out/kotlin/headers/common/common.h"
+                  echo "compilerOpts = -I$out/kotlin/headers"
+                } > $out/kotlin/${kotlinTarget}.def
+              '') iosTargets
+            )
             + ''
-              cp -r ${bindings}/swift $out/swift
               cp ${appConfig}/App.xcconfig $out/
               chmod u+w $out/App.xcconfig
               # The NFC application the entitlements name, should card emulation be switched on.
@@ -788,7 +749,11 @@
                   ]
                   ++ lib.optional (hasAndroid && android) gradle
                   # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
-                  ++ lib.optional lock gradle2nix.packages.${system}.gradle2nix
+                  # `jq` folds what one operating system resolved into what the other already had.
+                  ++ lib.optionals lock [
+                    gradle2nix.packages.${system}.gradle2nix
+                    pkgs.jq
+                  ]
                   # Generates the Xcode project, and reads the list of connected iPhones for
                   # `just ios device`. Xcode itself is the one tool Nix cannot provide.
                   ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
@@ -835,6 +800,7 @@
             config = appConfig;
             lab-harness = labHarness;
             ios-inputs = iosInputs;
+            shared-inputs = sharedInputs;
             gh-pr-artifact = ghPrArtifact;
           }
           // lib.optionalAttrs hasAndroid { android-inputs = androidInputs; }

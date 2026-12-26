@@ -16,5 +16,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "skeleton"
 
-// The Android app, and the view it shares with every other platform.
-include(":app", ":ui")
+// The view every platform shares.
+include(":ui")
+
+// The Android app, wherever Nix has built what it is made from. A Mac building only for iOS has
+// not, and is spared the Android half.
+if (rootDir.parentFile.resolve(".tmp/android/inputs/jniLibs").isDirectory) {
+    include(":app")
+}

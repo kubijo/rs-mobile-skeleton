@@ -9,14 +9,14 @@ import Foundation
 @MainActor
 final class Card {
     private let received: (Data) -> Data?
-    private let changed: (Radio) -> Void
+    private let changed: (RadioState) -> Void
     private let lost: () -> Void
     private var session: Task<Void, Never>?
 
     /// `received` is given each command and returns the answer; `nil` means not to answer.
     init(
         received: @escaping (Data) -> Data?,
-        changed: @escaping (Radio) -> Void,
+        changed: @escaping (RadioState) -> Void,
         lost: @escaping () -> Void
     ) {
         self.received = received

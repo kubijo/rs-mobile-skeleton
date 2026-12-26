@@ -70,6 +70,18 @@ jobs:
             experimental-features = nix-command flakes
       - run: nix develop .#lean --command just android lock
       - run: scripts/ci-print-lock.sh
+  # Temporary: adds what a Mac resolves to the Gradle lock and prints it.
+  lock-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: nix develop .#lean --command just ios inputs
+      - run: nix develop .#android-lock --command scripts/android-lock.sh
+      - run: scripts/ci-print-lock.sh
   android:
     runs-on: ubuntu-latest
     # The recorded walk is posted to the pull request, and its video is uploaded to the repository.

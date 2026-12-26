@@ -1,4 +1,4 @@
-# iOS: the SwiftUI shell. Recipes run from the repo root, and only on macOS with Xcode installed.
+# iOS: the shared view in a Swift wrapper. Recipes run from the repo root, and only on macOS with Xcode installed.
 set working-directory := '..'
 
 import 'common.just'
@@ -25,37 +25,26 @@ config: toolchain inputs
     @cp {{ inputs }}/App.xcconfig {{ generated }}/App.xcconfig
     @chmod u+w {{ generated }}/App.xcconfig
 
-# The app icon, at the one size Xcode derives every other from, and the tab bar's glyphs.
+# The app icon, at the one size Xcode derives every other from.
 [private]
 icon: inputs
     @cp {{ inputs }}/icon.png ios/Assets.xcassets/AppIcon.appiconset/icon.png
     @chmod u+w ios/Assets.xcassets/AppIcon.appiconset/icon.png
-    @rm -rf {{ generated }}/Tabs.xcassets
-    @mkdir -p {{ generated }}
-    @cp -R {{ inputs }}/Tabs.xcassets {{ generated }}/Tabs.xcassets
-    @chmod -R u+w {{ generated }}/Tabs.xcassets
 
-# What Xcode is handed rather than makes: the Rust core as static libraries for devices and for the
-# simulator, its Swift bindings, the icon, and `app.toml` as build settings.
+# What the iOS build is handed rather than makes. For the shared view: the core's Kotlin bindings,
+# the tab glyphs and `app.toml` as properties. For iOS alone: the Rust core as a static library for
+# devices and for the simulator, the icon, and `app.toml` as build settings.
 # Nix builds them, in its sandbox, and needs nothing of Apple's to do it.
 inputs:
-    @mkdir -p .tmp/ios
+    @mkdir -p .tmp/ios .tmp/shared
+    @nix build .#shared-inputs --out-link .tmp/shared/inputs
     @nix build .#ios-inputs --out-link {{ inputs }}
 
-# The core as the one framework Xcode links, with the C header Swift calls it through.
-# Packing it is Xcode's own tool's work, so this step is outside Nix.
+# The shared view, with the Rust core inside it, as the one framework Xcode links.
+# Kotlin's compiler for iOS works through Xcode's own tools, so this step is outside Nix.
 [private]
-framework: inputs
-    @rm -rf {{ generated }}/SkeletonCore.xcframework {{ generated }}/headers {{ generated }}/Sources
-    @mkdir -p {{ generated }}/headers {{ generated }}/Sources
-    @cp {{ inputs }}/swift/skeleton_core.swift {{ generated }}/Sources/
-    @cp {{ inputs }}/swift/skeleton_coreFFI.h {{ generated }}/headers/
-    @cp {{ inputs }}/swift/skeleton_coreFFI.modulemap {{ generated }}/headers/module.modulemap
-    @chmod -R u+w {{ generated }}
-    {{ xcode }} xcodebuild -create-xcframework \
-        -library {{ inputs }}/aarch64-apple-ios/libskeleton_core.a -headers {{ generated }}/headers \
-        -library {{ inputs }}/aarch64-apple-ios-sim/libskeleton_core.a -headers {{ generated }}/headers \
-        -output {{ generated }}/SkeletonCore.xcframework
+framework: toolchain inputs
+    @nix develop --command scripts/ios-framework.sh {{ generated }}/SkeletonUI.xcframework
 
 # Generate the Xcode project from `ios/project.yml` and `app.toml`.
 project: config icon framework

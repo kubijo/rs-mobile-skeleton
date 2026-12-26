@@ -3,9 +3,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// What Nix built, and `app.toml` as properties: the root project reads both once.
-val inputs: File by rootProject.extra
+// `app.toml` as properties: the root project reads it once.
 val appConfig: Map<String, String> by rootProject.extra
+
+// What Nix built for Android alone: the Rust core for each CPU, the icon, and the card service's
+// description. `just android inputs` links it here.
+val inputs: File = rootDir.parentFile.resolve(".tmp/android/inputs")
 val rustLibraries: File = inputs.resolve("jniLibs")
 // One directory per CPU, named as Android names it. The flake decides which CPUs there are.
 val rustAbis: List<String> = rustLibraries.list()!!.sorted()
