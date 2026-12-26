@@ -17,7 +17,9 @@ import skeleton.ui.App
 import skeleton.ui.AppState
 import skeleton.ui.SettingsStore
 
-/** The settings' text in the app's private preferences, which is where Android keeps small things. */
+/**
+ * The settings' text in the app's private preferences, which is where Android keeps small things.
+ */
 private class AndroidSettingsStore(context: Context) : SettingsStore {
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -50,8 +52,8 @@ class AppHolder(application: Application) : AndroidViewModel(application) {
 }
 
 /**
- * All of Android's half: put the shared view on screen, and lend it the two things only an
- * activity can do, which are to ask the person for a permission and to colour the system's bars.
+ * All of Android's half: put the shared view on screen, and lend it the two things only an activity
+ * can do, which are to ask the person for a permission and to colour the system's bars.
  */
 class MainActivity : ComponentActivity() {
     private val holder: AppHolder by viewModels()

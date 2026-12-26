@@ -18,12 +18,12 @@ unset DEVELOPER_DIR SDKROOT
 PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 case "$slices" in
-    simulator) targets=(IosSimulatorArm64) ;;
-    all) targets=(IosSimulatorArm64 IosArm64) ;;
-    *)
-        echo "unknown slices '$slices': expected 'simulator' or 'all'" >&2
-        exit 1
-        ;;
+simulator) targets=(IosSimulatorArm64) ;;
+all) targets=(IosSimulatorArm64 IosArm64) ;;
+*)
+    echo "unknown slices '$slices': expected 'simulator' or 'all'" >&2
+    exit 1
+    ;;
 esac
 
 tasks=()

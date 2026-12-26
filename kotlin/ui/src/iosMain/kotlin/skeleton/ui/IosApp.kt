@@ -16,8 +16,7 @@ private var shared: AppState? = null
  */
 @Suppress("FunctionName") // Named as iOS names what makes a view controller.
 fun MainViewController(radios: IosRadios): UIViewController {
-    val state =
-        shared ?: AppState(IosLabPlatform(radios), IosSettingsStore()).also { shared = it }
+    val state = shared ?: AppState(IosLabPlatform(radios), IosSettingsStore()).also { shared = it }
     lateinit var controller: UIViewController
     controller =
         ComposeUIViewController(
