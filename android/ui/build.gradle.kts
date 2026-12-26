@@ -26,9 +26,10 @@ kotlin {
     android {
         namespace = "skeleton.ui"
         compileSdk {
-            version = release(app("android.compile_sdk").toInt()) {
-                minorApiLevel = app("android.compile_sdk_minor").toInt()
-            }
+            version =
+                release(app("android.compile_sdk").toInt()) {
+                    minorApiLevel = app("android.compile_sdk_minor").toInt()
+                }
         }
         minSdk = app("android.min_sdk").toInt()
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
@@ -70,12 +71,21 @@ kotlin {
     }
 }
 
+// The glyphs are rendered by Nix from `assets/tabs`, once for every platform. What Nix builds is
+// read-only, and Compose's own copying keeps a file's permissions and then cannot replace it, so
+// they are copied once here into files Gradle may overwrite.
+val glyphs =
+    tasks.register<Sync>("glyphs") {
+        from(inputs.resolve("composeResources"))
+        into(layout.buildDirectory.dir("glyphs"))
+        filePermissions { unix("rw-r--r--") }
+        dirPermissions { unix("rwxr-xr-x") }
+    }
+
 compose.resources {
     packageOfResClass = "skeleton.ui.res"
-    // The glyphs are rendered by Nix from `assets/tabs`, once for every platform.
     customDirectory(
         sourceSetName = "commonMain",
-        directoryProvider =
-            provider { layout.projectDirectory.dir(inputs.resolve("composeResources").path) },
+        directoryProvider = layout.dir(glyphs.map { it.destinationDir }),
     )
 }

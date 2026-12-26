@@ -86,13 +86,11 @@ class KeyModel(private val scope: CoroutineScope) {
 
     private fun perform(effect: Effect) {
         when (effect) {
-            is Effect.StartTimer ->
-                timers[effect.id] =
-                    scope.launch {
-                        delay(effect.after)
-                        timers.remove(effect.id)
-                        send(Event.TimerFired(effect.id))
-                    }
+            is Effect.StartTimer -> timers[effect.id] = scope.launch {
+                    delay(effect.after)
+                    timers.remove(effect.id)
+                    send(Event.TimerFired(effect.id))
+                }
             is Effect.CancelTimer -> timers.remove(effect.id)?.cancel()
         }
     }

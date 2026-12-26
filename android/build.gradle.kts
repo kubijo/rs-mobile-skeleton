@@ -26,4 +26,5 @@ val appConfig: Map<String, String> =
         .associate { it.substringBefore("=") to it.substringAfter("=") }
 
 extra["inputs"] = inputs
+
 extra["appConfig"] = appConfig

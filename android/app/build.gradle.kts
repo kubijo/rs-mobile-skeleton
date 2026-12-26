@@ -17,9 +17,10 @@ android {
     // that is `applicationId`, and it comes from `app.toml`.
     namespace = "skeleton.shell"
     compileSdk {
-        version = release(app("android.compile_sdk").toInt()) {
-            minorApiLevel = app("android.compile_sdk_minor").toInt()
-        }
+        version =
+            release(app("android.compile_sdk").toInt()) {
+                minorApiLevel = app("android.compile_sdk_minor").toInt()
+            }
     }
     buildToolsVersion = app("android.build_tools")
 
