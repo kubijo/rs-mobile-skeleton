@@ -3,6 +3,9 @@
 //! It decides; the bridge has the radios. What the operator asks for and what the bridge reports
 //! come in, instructions for the bridge go out. It does no I/O, and the challenges it sends come
 //! from a source it is handed, so that tests can know them.
+//!
+//! Ranging is the same from here: the reader agrees a session with a phone through the bridge,
+//! and leaves [`RangeOrder`]s for whoever holds the ultra-wideband radio to collect.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -10,10 +13,22 @@ use lab_protocol::{
     CHALLENGE_LEN, Credential, DEFAULT_PASSPHRASE, Verdict, apdu,
     bridge::{FromBridge, ToBridge, VERSION},
     hex,
+    ranging::{
+        ADDRESS_LEN, CHANNEL, FromPhone, FromReader, KEY_LEN, PREAMBLE, Phone as RangingPhone,
+        Refusal, Session,
+    },
 };
+
+use crate::ranger::{RangeOrder, RangeReport};
 
 /// How many lines the log keeps.
 pub const LOG_LINES: usize = 200;
+/// The distance, in centimetres, within which a phone counts as at the door.
+pub const APPROACH_CM: u16 = 100;
+/// How far a phone has to step back before coming close counts again.
+pub const REARM_CM: u16 = 150;
+/// The reader's own ultra-wideband address. Any two bytes would do.
+pub const READER_ADDRESS: [u8; ADDRESS_LEN] = [0x4C, 0x42];
 
 /// Where a challenge comes from.
 pub type Challenges<'a> = &'a mut dyn FnMut() -> [u8; CHALLENGE_LEN];
@@ -33,6 +48,9 @@ pub enum Ask {
     TogglePolling,
     /// Whether to challenge a phone as soon as it is ready, without waiting for a touch.
     ToggleAutomatic,
+    /// Whether to challenge a phone when it comes within [`APPROACH_CM`], as measured by the
+    /// reader's own radio.
+    ToggleApproach,
     /// Enrol the credential derived from this passphrase instead.
     Enrol(String),
 }
@@ -92,7 +110,8 @@ pub enum Nfc {
     Done,
 }
 
-/// The reader's state.
+/// The reader's state. Its switches are switches, hence the booleans.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug)]
 pub struct Reader {
     credential: Credential,
@@ -110,6 +129,17 @@ pub struct Reader {
     /// The last verdict given over each radio.
     pub last_bluetooth: Option<Verdict>,
     pub last_nfc: Option<Verdict>,
+    /// Whether there is an ultra-wideband radio to give orders to.
+    pub ranger: bool,
+    /// The phone the radio is ranging with.
+    pub ranging: Option<Phone>,
+    /// The last distance to it, in centimetres.
+    pub distance: Option<u16>,
+    /// Whether coming within [`APPROACH_CM`] gets a phone challenged.
+    pub approach: bool,
+    /// Whether the phone has been far enough away since it was last challenged for coming close.
+    armed: bool,
+    orders: Vec<RangeOrder>,
     challenge: Option<[u8; CHALLENGE_LEN]>,
     log: VecDeque<String>,
 }
@@ -128,6 +158,12 @@ impl Default for Reader {
             refused: 0,
             last_bluetooth: None,
             last_nfc: None,
+            ranger: false,
+            ranging: None,
+            distance: None,
+            approach: false,
+            armed: true,
+            orders: Vec::new(),
             challenge: None,
             log: VecDeque::new(),
         }
@@ -135,6 +171,15 @@ impl Default for Reader {
 }
 
 impl Reader {
+    /// A reader that has an ultra-wideband radio to give orders to, or has none.
+    #[must_use]
+    pub fn new(ranger: bool) -> Self {
+        Self {
+            ranger,
+            ..Self::default()
+        }
+    }
+
     /// The enrolled credential's identifier, in hexadecimal.
     #[must_use]
     pub fn enrolled(&self) -> String {
@@ -211,6 +256,141 @@ impl Reader {
             .collect()
     }
 
+    /// The orders for the ultra-wideband radio that have piled up since the last call.
+    pub fn orders(&mut self) -> Vec<RangeOrder> {
+        std::mem::take(&mut self.orders)
+    }
+
+    fn stop_ranging(&mut self, why: &str) {
+        if self.ranging.take().is_some() {
+            self.distance = None;
+            self.armed = true;
+            self.orders.push(RangeOrder::Stop);
+            self.say(format!("ranging: stopped ({why})"));
+        }
+    }
+
+    /// Answers a phone's ranging message.
+    fn ranging_heard(&mut self, phone: Phone, bytes: &[u8], challenges: Challenges) -> Vec<Tell> {
+        let refuse = |refusal| {
+            vec![Tell {
+                phone,
+                instruction: ToBridge::BleRanging(FromReader::Refused(refusal).encode()),
+            }]
+        };
+        match FromPhone::decode(bytes) {
+            Ok(FromPhone::Hello(RangingPhone::Fira { address })) => {
+                if !self.ranger {
+                    self.say(format!("ranging: phone {phone} asked, with no radio here"));
+                    return refuse(Refusal::Failed);
+                }
+                if self.ranging.is_some_and(|other| other != phone) {
+                    self.say(format!("ranging: phone {phone} asked; the radio is busy"));
+                    return refuse(Refusal::Busy);
+                }
+                // The same source as the challenges: enough randomness for an identifier and
+                // a key, and tests can know both.
+                let random = challenges();
+                let mut id = [0; 4];
+                id.copy_from_slice(&random[..4]);
+                let mut key = [0; KEY_LEN];
+                key.copy_from_slice(&random[4..4 + KEY_LEN]);
+                let session = Session {
+                    // Zero means "no session" to more than one radio.
+                    id: u32::from_le_bytes(id).max(1),
+                    channel: CHANNEL,
+                    preamble: PREAMBLE,
+                    reader: READER_ADDRESS,
+                    key,
+                };
+                self.ranging = Some(phone);
+                self.distance = None;
+                self.armed = true;
+                self.orders.push(RangeOrder::Start {
+                    session: session.clone(),
+                    peer: address,
+                });
+                self.say(format!(
+                    "ranging: phone {phone} at {}, session {:08x}",
+                    hex(&address),
+                    session.id
+                ));
+                vec![Tell {
+                    phone,
+                    instruction: ToBridge::BleRanging(FromReader::Offer(session).encode()),
+                }]
+            }
+            Ok(FromPhone::Hello(RangingPhone::Apple)) => {
+                self.say(format!(
+                    "ranging: phone {phone} is an iPhone; that takes Apple's firmware on the radio"
+                ));
+                refuse(Refusal::WrongKind)
+            }
+            Ok(FromPhone::Shareable(_)) => {
+                self.say(format!(
+                    "ranging: phone {phone} sent data for firmware this radio does not run"
+                ));
+                Vec::new()
+            }
+            Ok(FromPhone::Stop) => {
+                if self.ranging == Some(phone) {
+                    self.stop_ranging("the phone stopped");
+                }
+                Vec::new()
+            }
+            Err(_) => {
+                self.say(format!(
+                    "ranging: phone {phone}: a message of {} bytes, ignored",
+                    bytes.len()
+                ));
+                Vec::new()
+            }
+        }
+    }
+
+    /// Applies what the ultra-wideband radio reported.
+    pub fn ranged(&mut self, report: RangeReport, challenges: Challenges) -> Vec<Tell> {
+        let Some(phone) = self.ranging else {
+            return Vec::new();
+        };
+        match report {
+            RangeReport::Distance(centimetres) => {
+                if self.distance.is_none() {
+                    self.say(format!("ranging: phone {phone} at {centimetres} cm"));
+                }
+                self.distance = Some(centimetres);
+                if centimetres >= REARM_CM {
+                    self.armed = true;
+                }
+                let ready = self
+                    .phones
+                    .get(&phone)
+                    .is_some_and(|link| link.state == Bluetooth::Ready);
+                if self.approach && self.armed && ready && centimetres <= APPROACH_CM {
+                    self.armed = false;
+                    return self.challenge_phone(
+                        phone,
+                        challenges,
+                        &format!("within reach, {centimetres} cm"),
+                    );
+                }
+                Vec::new()
+            }
+            RangeReport::Missed => Vec::new(),
+            RangeReport::Failed(reason) => {
+                self.ranging = None;
+                self.distance = None;
+                self.say(format!("ranging: {reason}"));
+                vec![Tell {
+                    phone,
+                    instruction: ToBridge::BleRanging(
+                        FromReader::Refused(Refusal::Failed).encode(),
+                    ),
+                }]
+            }
+        }
+    }
+
     /// Applies what the operator asked for, for a bridge that holds one phone. The tests speak
     /// of one phone; the program always says which.
     #[cfg(test)]
@@ -281,6 +461,19 @@ impl Reader {
                     "challenging as soon as a phone is ready"
                 } else {
                     "challenging only on a touch or on request"
+                });
+                Vec::new()
+            }
+            Ask::ToggleApproach => {
+                self.approach = !self.approach;
+                self.say(if !self.approach {
+                    "coming close no longer gets a phone challenged".to_owned()
+                } else if self.ranger {
+                    format!("challenging a phone that comes within {APPROACH_CM} cm")
+                } else {
+                    format!(
+                        "challenging a phone that comes within {APPROACH_CM} cm, once there is a radio to measure with"
+                    )
                 });
                 Vec::new()
             }
@@ -380,8 +573,12 @@ impl Reader {
                 // The bridge goes on advertising for the next one on its own.
                 self.phones.remove(&phone);
                 self.say(format!("bluetooth: phone {phone} left"));
+                if self.ranging == Some(phone) {
+                    self.stop_ranging("the phone left");
+                }
                 Vec::new()
             }
+            FromBridge::BleRanging(bytes) => self.ranging_heard(phone, &bytes, challenges),
             FromBridge::NfcCardFound(identifier) => {
                 self.card = Some(hex(&identifier));
                 self.nfc = Nfc::Selecting;
@@ -452,6 +649,8 @@ mod tests {
     use super::*;
 
     const NOTHING: [ToBridge; 0] = [];
+    const NOBODY_TOLD: [Tell; 0] = [];
+    const NO_ORDERS: [RangeOrder; 0] = [];
 
     fn fixed() -> [u8; CHALLENGE_LEN] {
         [6; CHALLENGE_LEN]
@@ -586,6 +785,166 @@ mod tests {
         assert_eq!(outgoing, NOTHING);
         assert_eq!(reader.nfc, Nfc::Done);
         assert_eq!(reader.granted + reader.refused, 0);
+    }
+
+    fn hello() -> FromBridge {
+        FromBridge::BleRanging(
+            FromPhone::Hello(RangingPhone::Fira {
+                address: [0x12, 0x34],
+            })
+            .encode(),
+        )
+    }
+
+    /// A reader with a radio and a phone that is ready and ranging.
+    fn ranging() -> Reader {
+        let mut reader = Reader {
+            ranger: true,
+            automatic: false,
+            ..Reader::default()
+        };
+        let mut challenges = fixed;
+        reader.report(FromBridge::BleConnected, &mut challenges);
+        reader.report(FromBridge::BleSubscribed, &mut challenges);
+        let offered = reader.report(hello(), &mut challenges);
+        let session = Session {
+            id: u32::from_le_bytes([6; 4]),
+            channel: CHANNEL,
+            preamble: PREAMBLE,
+            reader: READER_ADDRESS,
+            key: [6; KEY_LEN],
+        };
+        assert_eq!(
+            offered,
+            [ToBridge::BleRanging(
+                FromReader::Offer(session.clone()).encode()
+            )]
+        );
+        assert_eq!(
+            reader.orders(),
+            [RangeOrder::Start {
+                session,
+                peer: [0x12, 0x34],
+            }]
+        );
+        reader
+    }
+
+    #[test]
+    fn a_phone_that_asks_is_offered_a_session_and_the_radio_is_started() {
+        let mut reader = ranging();
+        assert_eq!(reader.ranging, Some(0));
+        // Collected once, the orders are gone.
+        assert_eq!(reader.orders(), NO_ORDERS);
+    }
+
+    #[test]
+    fn coming_within_reach_challenges_once_until_the_phone_steps_back() {
+        let mut reader = ranging();
+        let mut challenges = fixed;
+        reader.ask(Ask::ToggleApproach, &mut challenges);
+
+        let far = reader.ranged(RangeReport::Distance(300), &mut challenges);
+        assert_eq!(far, NOBODY_TOLD);
+        let near = reader.ranged(RangeReport::Distance(90), &mut challenges);
+        assert_eq!(
+            near,
+            [Tell {
+                phone: 0,
+                instruction: ToBridge::BleChallenge(fixed()),
+            }]
+        );
+        let response = phone().respond(&fixed()).unwrap().to_vec();
+        reader.report(FromBridge::BleResponse(response), &mut challenges);
+        assert_eq!(reader.granted, 1);
+
+        // Still at the door: no second challenge.
+        assert_eq!(
+            reader.ranged(RangeReport::Distance(60), &mut challenges),
+            NOBODY_TOLD
+        );
+        // Away and back: another.
+        reader.ranged(RangeReport::Distance(200), &mut challenges);
+        assert_eq!(
+            reader
+                .ranged(RangeReport::Distance(80), &mut challenges)
+                .len(),
+            1
+        );
+        assert_eq!(reader.distance, Some(80));
+    }
+
+    #[test]
+    fn without_approach_a_distance_is_only_shown() {
+        let mut reader = ranging();
+        let mut challenges = fixed;
+        assert_eq!(
+            reader.ranged(RangeReport::Distance(10), &mut challenges),
+            NOBODY_TOLD
+        );
+        assert_eq!(reader.distance, Some(10));
+    }
+
+    #[test]
+    fn a_second_phone_and_an_iphone_are_refused() {
+        let mut reader = ranging();
+        let mut challenges = fixed;
+        let busy = reader.heard(
+            Heard {
+                phone: 1,
+                report: hello(),
+            },
+            &mut challenges,
+        );
+        assert_eq!(
+            busy,
+            [Tell {
+                phone: 1,
+                instruction: ToBridge::BleRanging(FromReader::Refused(Refusal::Busy).encode()),
+            }]
+        );
+        let apple = reader.report(
+            FromBridge::BleRanging(FromPhone::Hello(RangingPhone::Apple).encode()),
+            &mut challenges,
+        );
+        assert_eq!(
+            apple,
+            [ToBridge::BleRanging(
+                FromReader::Refused(Refusal::WrongKind).encode()
+            )]
+        );
+        assert_eq!(reader.orders(), NO_ORDERS);
+    }
+
+    #[test]
+    fn a_phone_leaving_or_stopping_stops_the_radio() {
+        for goodbye in [
+            FromBridge::BleDisconnected,
+            FromBridge::BleRanging(FromPhone::Stop.encode()),
+        ] {
+            let mut reader = ranging();
+            let mut challenges = fixed;
+            reader.ranged(RangeReport::Distance(50), &mut challenges);
+            reader.report(goodbye, &mut challenges);
+            assert_eq!(reader.orders(), [RangeOrder::Stop]);
+            assert_eq!(reader.ranging, None);
+            assert_eq!(reader.distance, None);
+        }
+    }
+
+    #[test]
+    fn a_radio_that_fails_is_reported_to_the_phone() {
+        let mut reader = ranging();
+        let mut challenges = fixed;
+        let told = reader.ranged(RangeReport::Failed("no answer".to_owned()), &mut challenges);
+        assert_eq!(
+            told,
+            [Tell {
+                phone: 0,
+                instruction: ToBridge::BleRanging(FromReader::Refused(Refusal::Failed).encode()),
+            }]
+        );
+        assert_eq!(reader.ranging, None);
     }
 
     #[test]

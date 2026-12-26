@@ -20,6 +20,7 @@ use flipper_rpc::proto::{
 use lab_protocol::{
     Credential, DEFAULT_PASSPHRASE, apdu,
     bridge::{FromBridge, ToBridge, VERSION},
+    ranging::{FromPhone, Phone as RangingPhone},
 };
 use prost::Message;
 use serialport::SerialPort;
@@ -83,6 +84,11 @@ impl Bridge for Simulated {
                     self.say(phone, FromBridge::BleConnected);
                     self.say(phone, FromBridge::BleSubscribed);
                 }
+                // The first phone also has an ultra-wideband radio, and says so.
+                let hello = FromPhone::Hello(RangingPhone::Fira {
+                    address: [0x51, 0x4D],
+                });
+                self.say(0, FromBridge::BleRanging(hello.encode()));
             }
             ToBridge::BleChallenge(challenge) => {
                 let response = self
@@ -101,8 +107,12 @@ impl Bridge for Simulated {
                 let (answer, _) = apdu::answer(&self.phones[0], command);
                 self.say(0, FromBridge::NfcAnswer(answer));
             }
-            // The simulated phones stay connected after a verdict, and have nothing to switch off.
-            ToBridge::BleVerdict(_) | ToBridge::BleAdvertise(false) | ToBridge::NfcPoll(false) => {}
+            // The simulated phones stay connected after a verdict, have nothing to switch off,
+            // and take whatever session they are offered.
+            ToBridge::BleVerdict(_)
+            | ToBridge::BleAdvertise(false)
+            | ToBridge::BleRanging(_)
+            | ToBridge::NfcPoll(false) => {}
         }
         Ok(())
     }

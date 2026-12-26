@@ -8,11 +8,18 @@
 //! reads its signal strength about once a second and reports it with [`LabEvent::RssiRead`];
 //! and [`LabEvent::ReaderConnected`] means connected, services found, and notifications enabled
 //! on the challenge and verdict characteristics.
+//!
+//! Ultra-wideband ranging rides on a Bluetooth connection. A shell that finds the ranging
+//! characteristic on a connected reader enables its notifications too and reports
+//! [`LabEvent::RangingAvailable`]. From there the lab asks for what it needs one step at a time,
+//! and a shell with no such radio never has to answer: it reports [`Radio::Unsupported`] once
+//! and is asked for nothing.
 
 use lab_protocol::{
     Credential, DEFAULT_PASSPHRASE, Verdict,
     apdu::{self, Understood},
     hex,
+    ranging::{ADDRESS_LEN, FromPhone, FromReader, Phone},
 };
 
 /// How many readers the phone stays connected to at once in [`Trigger::Held`].
@@ -79,6 +86,45 @@ pub enum Link {
     Answered,
 }
 
+/// What kind of ultra-wideband ranging the platform does.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum Ranger {
+    /// Any radio that follows the `FiRa` consortium's specifications, as Android phones do. The
+    /// address is the two bytes this phone will answer on in the next session.
+    Fira { address: Vec<u8> },
+    /// Apple's own protocol, which only a reader whose firmware implements it can join.
+    Apple,
+}
+
+/// Where ranging with one reader stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Ranging {
+    /// Not asked for: the reader or the phone has no such radio, or nothing has happened yet.
+    #[default]
+    Off,
+    /// The phone has said what it can do, and waits for the reader's side of the session.
+    Asked,
+    /// The session is agreed and the platform has been told to range; no distance yet.
+    Starting,
+    /// Distances are arriving.
+    Measuring,
+    /// The reader said no, or the platform gave up.
+    Refused,
+}
+
+/// A `FiRa` session for the platform to join as the answering side: two-way ranging with one
+/// peer, a static scrambled timestamp sequence, and the platform's frequent update rate.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FiraSession {
+    pub id: u32,
+    pub channel: u8,
+    pub preamble: u8,
+    /// The reader's two-byte address.
+    pub peer: Vec<u8>,
+    /// Eight bytes: a vendor identifier, then an initialisation vector.
+    pub key: Vec<u8>,
+}
+
 /// Everything that can happen to the lab.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum LabEvent {
@@ -122,6 +168,22 @@ pub enum LabEvent {
     /// A reader sent its verdict.
     VerdictReceived { reader: String, bytes: Vec<u8> },
 
+    /// Ultra-wideband ranging became available or stopped being so.
+    UwbChanged { radio: Radio },
+    /// A connected reader has the ranging characteristic, and its notifications are enabled.
+    RangingAvailable { reader: String },
+    /// The platform's answer to [`LabEffect::PrepareRanging`].
+    RangingPrepared { reader: String, ranger: Ranger },
+    /// A reader sent a ranging message.
+    RangingReceived { reader: String, bytes: Vec<u8> },
+    /// The platform's answer to [`LabEffect::StartAppleRanging`]: what the reader's firmware
+    /// needs to join the session.
+    RangingConfigured { reader: String, bytes: Vec<u8> },
+    /// A distance to a reader, in centimetres.
+    Ranged { reader: String, centimetres: u32 },
+    /// Ranging with a reader ended, or never started; the reason is for the log.
+    RangingEnded { reader: String, reason: String },
+
     /// NFC card emulation became available or stopped being so.
     NfcChanged { radio: Radio },
     /// An NFC reader sent a command frame.
@@ -151,6 +213,29 @@ pub enum LabEffect {
         reader: String,
         bytes: Vec<u8>,
     },
+    /// Get ready to range with a reader and say how: [`LabEvent::RangingPrepared`].
+    PrepareRanging {
+        reader: String,
+    },
+    /// Write to the ranging characteristic.
+    WriteRanging {
+        reader: String,
+        bytes: Vec<u8>,
+    },
+    /// Join a session and report distances with [`LabEvent::Ranged`].
+    StartFiraRanging {
+        reader: String,
+        session: FiraSession,
+    },
+    /// Start a session from an accessory's configuration data, report what the accessory needs
+    /// with [`LabEvent::RangingConfigured`], then distances with [`LabEvent::Ranged`].
+    StartAppleRanging {
+        reader: String,
+        accessory: Vec<u8>,
+    },
+    StopRanging {
+        reader: String,
+    },
     /// Start reporting motion, a few times a second.
     StartMotion,
     StopMotion,
@@ -176,6 +261,9 @@ pub struct ReaderView {
     pub link: Link,
     /// The last verdict this reader gave, in words.
     pub verdict: Option<String>,
+    pub ranging: Ranging,
+    /// The last distance measured, in centimetres, while [`Ranging::Measuring`].
+    pub distance: Option<u32>,
 }
 
 /// Everything the lab's screen shows. Its switches are switches, hence the booleans.
@@ -186,6 +274,7 @@ pub struct LabView {
     pub scanning: bool,
     pub trigger: Trigger,
     pub readers: Vec<ReaderView>,
+    pub uwb: Radio,
     pub nfc: Radio,
     pub card_on: bool,
     /// How many NFC commands have been answered since the card was switched on.
@@ -220,6 +309,8 @@ struct Reader {
     slow: i32,
     link: Link,
     verdict: Option<Verdict>,
+    ranging: Ranging,
+    distance: Option<u32>,
 }
 
 impl Reader {
@@ -232,7 +323,17 @@ impl Reader {
             slow: i32::from(rssi) * 16,
             link: Link::Seen,
             verdict: None,
+            ranging: Ranging::Off,
+            distance: None,
         }
+    }
+
+    /// Whether the platform has been asked for anything that it should now be told to drop.
+    fn ranges(&self) -> bool {
+        matches!(
+            self.ranging,
+            Ranging::Asked | Ranging::Starting | Ranging::Measuring
+        )
     }
 
     fn hear(&mut self, rssi: i16) {
@@ -271,6 +372,7 @@ pub struct LabMachine {
     scanning: bool,
     trigger: Trigger,
     readers: Vec<Reader>,
+    uwb: Radio,
     nfc: Radio,
     card_on: bool,
     card_commands: u32,
@@ -292,6 +394,7 @@ impl Default for LabMachine {
             scanning: false,
             trigger: Trigger::Manual,
             readers: Vec::new(),
+            uwb: Radio::Unknown,
             nfc: Radio::Unknown,
             card_on: false,
             card_commands: 0,
@@ -327,8 +430,11 @@ impl LabMachine {
                     trend: reader.trend(),
                     link: reader.link,
                     verdict: reader.verdict.map(|verdict| verdict.describe().to_owned()),
+                    ranging: reader.ranging,
+                    distance: reader.distance,
                 })
                 .collect(),
+            uwb: self.uwb,
             nfc: self.nfc,
             card_on: self.card_on,
             card_commands: self.card_commands,
@@ -553,15 +659,24 @@ impl LabMachine {
                 Vec::new()
             }
             LabEvent::ReaderDropped { reader } => {
+                let mut effects = Vec::new();
                 if let Some(known) = self.reader(&reader) {
                     known.link = Link::Seen;
+                    // Ranging rode on this connection; without it the reader stops answering.
+                    if known.ranges() {
+                        effects.push(LabEffect::StopRanging {
+                            reader: reader.clone(),
+                        });
+                    }
+                    known.ranging = Ranging::Off;
+                    known.distance = None;
                     let name = known.name.clone();
                     self.say(format!("{name}: disconnected"));
                 }
                 if !self.scanning {
                     self.readers.retain(Reader::linked);
                 }
-                Vec::new()
+                effects
             }
             LabEvent::RssiRead { reader, rssi } => {
                 if let Some(known) = self.reader(&reader) {
@@ -605,6 +720,161 @@ impl LabMachine {
                 self.say(format!("{name}: {}", verdict.describe()));
                 if leave {
                     vec![LabEffect::Disconnect { reader }]
+                } else {
+                    Vec::new()
+                }
+            }
+
+            LabEvent::UwbChanged { radio } => {
+                if radio == self.uwb {
+                    return Vec::new();
+                }
+                self.uwb = radio;
+                self.say(format!("ultra-wideband is {radio:?}"));
+                if radio != Radio::On {
+                    // The platform has already lost whatever it was doing.
+                    for known in &mut self.readers {
+                        known.ranging = Ranging::Off;
+                        known.distance = None;
+                    }
+                }
+                Vec::new()
+            }
+            LabEvent::RangingAvailable { reader } => {
+                if self.uwb != Radio::On {
+                    return Vec::new();
+                }
+                let Some(known) = self.reader(&reader) else {
+                    return Vec::new();
+                };
+                if !known.linked() || known.ranges() {
+                    return Vec::new();
+                }
+                known.ranging = Ranging::Asked;
+                vec![LabEffect::PrepareRanging { reader }]
+            }
+            LabEvent::RangingPrepared { reader, ranger } => {
+                let Some(known) = self.reader(&reader) else {
+                    return Vec::new();
+                };
+                if known.ranging != Ranging::Asked {
+                    return Vec::new();
+                }
+                let name = known.name.clone();
+                let phone = match ranger {
+                    Ranger::Apple => Phone::Apple,
+                    Ranger::Fira { address } => {
+                        let Ok(address) = <[u8; ADDRESS_LEN]>::try_from(address.as_slice()) else {
+                            known.ranging = Ranging::Refused;
+                            self.say(format!(
+                                "{name}: ranging needs a {ADDRESS_LEN}-byte address, got {}",
+                                address.len()
+                            ));
+                            return vec![LabEffect::StopRanging { reader }];
+                        };
+                        Phone::Fira { address }
+                    }
+                };
+                self.say(format!("{name}: asked to range"));
+                vec![LabEffect::WriteRanging {
+                    reader,
+                    bytes: FromPhone::Hello(phone).encode(),
+                }]
+            }
+            LabEvent::RangingReceived { reader, bytes } => {
+                let Some(known) = self.reader(&reader) else {
+                    return Vec::new();
+                };
+                if known.ranging != Ranging::Asked {
+                    return Vec::new();
+                }
+                let name = known.name.clone();
+                match FromReader::decode(&bytes) {
+                    Ok(FromReader::Offer(session)) => {
+                        known.ranging = Ranging::Starting;
+                        self.say(format!(
+                            "{name}: ranging session {:08x} on channel {}",
+                            session.id, session.channel
+                        ));
+                        vec![LabEffect::StartFiraRanging {
+                            reader,
+                            session: FiraSession {
+                                id: session.id,
+                                channel: session.channel,
+                                preamble: session.preamble,
+                                peer: session.reader.to_vec(),
+                                key: session.key.to_vec(),
+                            },
+                        }]
+                    }
+                    Ok(FromReader::Accessory(accessory)) => {
+                        known.ranging = Ranging::Starting;
+                        self.say(format!("{name}: accessory data, {} bytes", accessory.len()));
+                        vec![LabEffect::StartAppleRanging { reader, accessory }]
+                    }
+                    Ok(FromReader::Refused(refusal)) => {
+                        known.ranging = Ranging::Refused;
+                        self.say(format!("{name}: no ranging: {}", refusal.describe()));
+                        vec![LabEffect::StopRanging { reader }]
+                    }
+                    Err(_) => {
+                        self.say(format!(
+                            "{name}: a ranging message of {} bytes, ignored",
+                            bytes.len()
+                        ));
+                        Vec::new()
+                    }
+                }
+            }
+            LabEvent::RangingConfigured { reader, bytes } => {
+                if self
+                    .reader(&reader)
+                    .is_some_and(|known| known.ranging == Ranging::Starting)
+                {
+                    vec![LabEffect::WriteRanging {
+                        reader,
+                        bytes: FromPhone::Shareable(bytes).encode(),
+                    }]
+                } else {
+                    Vec::new()
+                }
+            }
+            LabEvent::Ranged {
+                reader,
+                centimetres,
+            } => {
+                let Some(known) = self.reader(&reader) else {
+                    return Vec::new();
+                };
+                match known.ranging {
+                    Ranging::Starting => {
+                        known.ranging = Ranging::Measuring;
+                        known.distance = Some(centimetres);
+                        let name = known.name.clone();
+                        self.say(format!("{name}: ranging, {centimetres} cm"));
+                    }
+                    Ranging::Measuring => known.distance = Some(centimetres),
+                    _ => {}
+                }
+                Vec::new()
+            }
+            LabEvent::RangingEnded { reader, reason } => {
+                let Some(known) = self.reader(&reader) else {
+                    return Vec::new();
+                };
+                if !known.ranges() {
+                    return Vec::new();
+                }
+                known.ranging = Ranging::Refused;
+                known.distance = None;
+                let name = known.name.clone();
+                let linked = known.linked();
+                self.say(format!("{name}: ranging ended: {reason}"));
+                if linked {
+                    vec![LabEffect::WriteRanging {
+                        reader,
+                        bytes: FromPhone::Stop.encode(),
+                    }]
                 } else {
                     Vec::new()
                 }
@@ -951,5 +1221,250 @@ mod tests {
         }
         assert_eq!(lab.view().log.len(), LOG_LINES);
         assert_eq!(lab.handle(LabEvent::LogCleared).view.log, SILENCE);
+    }
+
+    /// A lab connected to the reader, with ultra-wideband on.
+    fn connected() -> LabMachine {
+        let mut lab = scanning();
+        lab.handle(LabEvent::UwbChanged { radio: Radio::On });
+        lab.handle(LabEvent::TriggerChosen {
+            trigger: Trigger::Held,
+        });
+        assert_eq!(seen(&mut lab, -70), connect());
+        lab.handle(LabEvent::ReaderConnected {
+            reader: READER.to_owned(),
+        });
+        lab
+    }
+
+    fn offer() -> lab_protocol::ranging::Session {
+        lab_protocol::ranging::Session {
+            id: 7,
+            channel: lab_protocol::ranging::CHANNEL,
+            preamble: lab_protocol::ranging::PREAMBLE,
+            reader: [0xAA, 0xBB],
+            key: [1, 2, 3, 4, 5, 6, 7, 8],
+        }
+    }
+
+    /// Takes a lab as far as having asked the reader to range.
+    fn asked(lab: &mut LabMachine, ranger: Ranger) -> Vec<LabEffect> {
+        let step = lab.handle(LabEvent::RangingAvailable {
+            reader: READER.to_owned(),
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::PrepareRanging {
+                reader: READER.to_owned()
+            }]
+        );
+        lab.handle(LabEvent::RangingPrepared {
+            reader: READER.to_owned(),
+            ranger,
+        })
+        .effects
+    }
+
+    #[test]
+    fn a_fira_phone_joins_the_session_it_is_offered() {
+        let mut lab = connected();
+        let hello = asked(
+            &mut lab,
+            Ranger::Fira {
+                address: vec![0x12, 0x34],
+            },
+        );
+        assert_eq!(
+            hello,
+            [LabEffect::WriteRanging {
+                reader: READER.to_owned(),
+                bytes: FromPhone::Hello(Phone::Fira {
+                    address: [0x12, 0x34]
+                })
+                .encode(),
+            }]
+        );
+
+        let step = lab.handle(LabEvent::RangingReceived {
+            reader: READER.to_owned(),
+            bytes: FromReader::Offer(offer()).encode(),
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::StartFiraRanging {
+                reader: READER.to_owned(),
+                session: FiraSession {
+                    id: 7,
+                    channel: 9,
+                    preamble: 9,
+                    peer: vec![0xAA, 0xBB],
+                    key: vec![1, 2, 3, 4, 5, 6, 7, 8],
+                },
+            }]
+        );
+        assert_eq!(step.view.readers[0].ranging, Ranging::Starting);
+        assert_eq!(step.view.readers[0].distance, None);
+
+        let step = lab.handle(LabEvent::Ranged {
+            reader: READER.to_owned(),
+            centimetres: 142,
+        });
+        assert_eq!(step.view.readers[0].ranging, Ranging::Measuring);
+        assert_eq!(step.view.readers[0].distance, Some(142));
+    }
+
+    #[test]
+    fn an_iphone_passes_both_blocks_of_bytes_along() {
+        let mut lab = connected();
+        let hello = asked(&mut lab, Ranger::Apple);
+        assert_eq!(
+            hello,
+            [LabEffect::WriteRanging {
+                reader: READER.to_owned(),
+                bytes: FromPhone::Hello(Phone::Apple).encode(),
+            }]
+        );
+
+        let step = lab.handle(LabEvent::RangingReceived {
+            reader: READER.to_owned(),
+            bytes: FromReader::Accessory(vec![5; 48]).encode(),
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::StartAppleRanging {
+                reader: READER.to_owned(),
+                accessory: vec![5; 48],
+            }]
+        );
+
+        let step = lab.handle(LabEvent::RangingConfigured {
+            reader: READER.to_owned(),
+            bytes: vec![6; 30],
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::WriteRanging {
+                reader: READER.to_owned(),
+                bytes: FromPhone::Shareable(vec![6; 30]).encode(),
+            }]
+        );
+    }
+
+    #[test]
+    fn without_the_radio_nothing_is_asked() {
+        let mut lab = scanning();
+        lab.handle(LabEvent::UwbChanged {
+            radio: Radio::Unsupported,
+        });
+        lab.handle(LabEvent::TriggerChosen {
+            trigger: Trigger::Held,
+        });
+        seen(&mut lab, -70);
+        lab.handle(LabEvent::ReaderConnected {
+            reader: READER.to_owned(),
+        });
+        let step = lab.handle(LabEvent::RangingAvailable {
+            reader: READER.to_owned(),
+        });
+        assert_eq!(step.effects, NOTHING);
+        assert_eq!(step.view.readers[0].ranging, Ranging::Off);
+    }
+
+    #[test]
+    fn a_refusal_is_shown_and_the_platform_let_go() {
+        let mut lab = connected();
+        asked(&mut lab, Ranger::Apple);
+        let step = lab.handle(LabEvent::RangingReceived {
+            reader: READER.to_owned(),
+            bytes: FromReader::Refused(lab_protocol::ranging::Refusal::WrongKind).encode(),
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::StopRanging {
+                reader: READER.to_owned()
+            }]
+        );
+        assert_eq!(step.view.readers[0].ranging, Ranging::Refused);
+        assert!(step.view.log.last().unwrap().contains("this kind of phone"));
+    }
+
+    #[test]
+    fn an_address_of_the_wrong_length_ends_it() {
+        let mut lab = connected();
+        let effects = asked(
+            &mut lab,
+            Ranger::Fira {
+                address: vec![1, 2, 3, 4, 5, 6, 7, 8],
+            },
+        );
+        assert_eq!(
+            effects,
+            [LabEffect::StopRanging {
+                reader: READER.to_owned()
+            }]
+        );
+        assert_eq!(lab.view().readers[0].ranging, Ranging::Refused);
+    }
+
+    #[test]
+    fn losing_the_connection_stops_ranging() {
+        let mut lab = connected();
+        asked(
+            &mut lab,
+            Ranger::Fira {
+                address: vec![1, 2],
+            },
+        );
+        lab.handle(LabEvent::RangingReceived {
+            reader: READER.to_owned(),
+            bytes: FromReader::Offer(offer()).encode(),
+        });
+        lab.handle(LabEvent::Ranged {
+            reader: READER.to_owned(),
+            centimetres: 80,
+        });
+        let step = lab.handle(LabEvent::ReaderDropped {
+            reader: READER.to_owned(),
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::StopRanging {
+                reader: READER.to_owned()
+            }]
+        );
+        assert_eq!(step.view.readers[0].ranging, Ranging::Off);
+        assert_eq!(step.view.readers[0].distance, None);
+    }
+
+    #[test]
+    fn the_platform_giving_up_tells_the_reader() {
+        let mut lab = connected();
+        asked(
+            &mut lab,
+            Ranger::Fira {
+                address: vec![1, 2],
+            },
+        );
+        lab.handle(LabEvent::RangingReceived {
+            reader: READER.to_owned(),
+            bytes: FromReader::Offer(offer()).encode(),
+        });
+        let step = lab.handle(LabEvent::RangingEnded {
+            reader: READER.to_owned(),
+            reason: "the peer went quiet".to_owned(),
+        });
+        assert_eq!(
+            step.effects,
+            [LabEffect::WriteRanging {
+                reader: READER.to_owned(),
+                bytes: FromPhone::Stop.encode(),
+            }]
+        );
+        // A distance that arrives late changes nothing.
+        let step = lab.handle(LabEvent::Ranged {
+            reader: READER.to_owned(),
+            centimetres: 10,
+        });
+        assert_eq!(step.view.readers[0].distance, None);
     }
 }

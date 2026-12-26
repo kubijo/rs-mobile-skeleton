@@ -18,7 +18,32 @@ pub type Typing<'a> = Option<&'a str>;
 const MAX_PHONE_LINES: usize = 6;
 
 const KEYS: &str =
-    "a advertise   c challenge   d drop phone   n nfc poll   t automatic   p passphrase   q quit";
+    "a advertise  c challenge  d drop  n nfc  t automatic  u approach  p passphrase  q quit";
+
+/// The ranging line: whether there is a radio, whom it ranges with, and how far away they are.
+fn ranging(reader: &Reader) -> String {
+    match (reader.ranger, reader.ranging, reader.distance) {
+        (false, _, _) => "no radio".to_owned(),
+        (true, None, _) => "idle".to_owned(),
+        (true, Some(phone), None) => format!("phone {phone}: waiting for an answer"),
+        (true, Some(phone), Some(centimetres)) => {
+            format!(
+                "phone {phone}: {}.{:02} m",
+                centimetres / 100,
+                centimetres % 100
+            )
+        }
+    }
+}
+
+/// The approach line: whether coming close gets a phone challenged.
+fn approach(reader: &Reader) -> String {
+    if reader.approach {
+        format!("challenges within {} cm", crate::reader::APPROACH_CM)
+    } else {
+        "off".to_owned()
+    }
+}
 
 fn label(text: &str) -> Span<'_> {
     Span::styled(text, Style::new().add_modifier(Modifier::DIM))
@@ -83,6 +108,8 @@ fn bluetooth_lines(reader: &Reader) -> Vec<Line<'static>> {
                 "on a touch or on request"
             }),
         ]),
+        Line::from(vec![label("ranging     "), Span::raw(ranging(reader))]),
+        Line::from(vec![label("approach    "), Span::raw(approach(reader))]),
     ];
     if reader.phones.is_empty() {
         lines.push(Line::from(vec![
@@ -109,7 +136,7 @@ pub fn draw(frame: &mut Frame, reader: &Reader, bridge: &str, typing: Typing) {
     let phones = u16::try_from(reader.phones.len().min(MAX_PHONE_LINES)).unwrap_or(0);
     let [top, middle, log, bottom] = Layout::vertical([
         Constraint::Length(5),
-        Constraint::Length(5 + phones.max(1)),
+        Constraint::Length(7 + phones.max(1)),
         Constraint::Min(4),
         Constraint::Length(3),
     ])
@@ -220,6 +247,18 @@ mod tests {
         ] {
             assert!(screen.contains(expected), "missing {expected:?}");
         }
+    }
+
+    #[test]
+    fn the_screen_shows_the_distance_and_the_rule() {
+        assert!(rendered(&Reader::default(), None).contains("no radio"));
+        let mut reader = Reader::new(true);
+        reader.ranging = Some(3);
+        reader.distance = Some(142);
+        reader.approach = true;
+        let screen = rendered(&reader, None);
+        assert!(screen.contains("phone 3: 1.42 m"));
+        assert!(screen.contains("challenges within 100 cm"));
     }
 
     #[test]

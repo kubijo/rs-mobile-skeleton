@@ -18,7 +18,8 @@ pub use settings::{
 pub use shell::{BarStyle, Screen, ShellMachine, TabItem, bar_style};
 
 pub use lab::{
-    LabEffect, LabEvent, LabMachine, LabStep, LabView, Link, Radio, ReaderView, Trend, Trigger,
+    FiraSession, LabEffect, LabEvent, LabMachine, LabStep, LabView, Link, Radio, Ranger, Ranging,
+    ReaderView, Trend, Trigger,
 };
 pub use machine::{Effect, Event, LockState, Machine, RELOCK_AFTER, Step, TimerId, ViewState};
 
@@ -198,6 +199,8 @@ pub struct LabIdentifiers {
     pub challenge: String,
     pub response: String,
     pub verdict: String,
+    /// The characteristic that carries ranging messages both ways; a reader may not have it.
+    pub ranging: String,
     /// The NFC application identifier, in hexadecimal.
     pub application: String,
 }
@@ -210,6 +213,7 @@ pub fn lab_identifiers() -> LabIdentifiers {
         challenge: lab_protocol::ble::CHALLENGE.to_owned(),
         response: lab_protocol::ble::RESPONSE.to_owned(),
         verdict: lab_protocol::ble::VERDICT.to_owned(),
+        ranging: lab_protocol::ble::RANGING.to_owned(),
         application: lab_protocol::hex(&lab_protocol::apdu::AID).to_uppercase(),
     }
 }

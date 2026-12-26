@@ -63,7 +63,10 @@ impl Bluez {
     /// # Errors
     ///
     /// When BlueZ is not running, there is no adapter, or it will not serve the lab's service.
-    pub fn open() -> Result<Self, String> {
+    ///
+    /// `ranging` says whether to serve the ranging characteristic: a phone takes its presence
+    /// to mean there is an ultra-wideband radio behind it.
+    pub fn open(ranging: bool) -> Result<Self, String> {
         let (instructions, incoming) = async_mpsc::unbounded_channel();
         let (outgoing, reports) = mpsc::channel();
         let (started, starting) = mpsc::channel();
@@ -78,7 +81,7 @@ impl Bluez {
                     return;
                 }
             };
-            runtime.block_on(serve(started, incoming, outgoing));
+            runtime.block_on(serve(started, incoming, outgoing, ranging));
         });
         let adapter = starting
             .recv()
@@ -117,11 +120,12 @@ impl Bridge for Bluez {
     }
 }
 
-/// One phone's two channels, as far as it has asked for them.
+/// One phone's channels, as far as it has asked for them.
 #[derive(Default)]
 struct Channels {
     challenge: Option<CharacteristicWriter>,
     verdict: Option<CharacteristicWriter>,
+    ranging: Option<CharacteristicWriter>,
 }
 
 /// Which phone is which. BlueZ knows them by address; the reader by a small number.
@@ -192,6 +196,7 @@ async fn serve(
     started: Sender<Result<String, String>>,
     mut instructions: async_mpsc::UnboundedReceiver<Tell>,
     reports: Sender<Result<Heard, String>>,
+    ranging: bool,
 ) {
     let said = |phone: Phone, report: FromBridge| {
         let _ = reports.send(Ok(Heard { phone, report }));
@@ -232,11 +237,32 @@ async fn serve(
     let (challenge, challenge_asked) = notifying(uuid(ble::CHALLENGE));
     let (verdict, verdict_asked) = notifying(uuid(ble::VERDICT));
 
+    // Ranging messages go both ways on one characteristic.
+    let (sent, mut arrived) = async_mpsc::unbounded_channel::<(Address, Vec<u8>)>();
+    let (mut both_ways, ranging_asked) = notifying(uuid(ble::RANGING));
+    both_ways.write = Some(CharacteristicWrite {
+        write: true,
+        write_without_response: true,
+        method: CharacteristicWriteMethod::Fun(Box::new(move |value, request| {
+            let _ = sent.send((request.device_address, value));
+            async { Ok(()) }.boxed()
+        })),
+        ..Default::default()
+    });
+
+    let mut characteristics = vec![challenge, response, verdict];
+    // Left out, it is still held to the end of this function, so that its stream stays open.
+    let _unserved = if ranging {
+        characteristics.push(both_ways);
+        None
+    } else {
+        Some(both_ways)
+    };
     let application = Application {
         services: vec![Service {
             uuid: uuid(ble::SERVICE),
             primary: true,
-            characteristics: vec![challenge, response, verdict],
+            characteristics,
             ..Default::default()
         }],
         ..Default::default()
@@ -259,6 +285,7 @@ async fn serve(
     let (left, mut leaving) = async_mpsc::unbounded_channel::<Phone>();
     pin_mut!(challenge_asked);
     pin_mut!(verdict_asked);
+    pin_mut!(ranging_asked);
 
     loop {
         tokio::select! {
@@ -288,6 +315,12 @@ async fn serve(
                     ToBridge::BleVerdict(byte) => {
                         let writer = phones.channels.get_mut(&phone).and_then(|own| own.verdict.as_mut());
                         if let Some(code) = notify(writer, &[byte]).await {
+                            said(phone, FromBridge::Failed(code));
+                        }
+                    }
+                    ToBridge::BleRanging(bytes) => {
+                        let writer = phones.channels.get_mut(&phone).and_then(|own| own.ranging.as_mut());
+                        if let Some(code) = notify(writer, &bytes).await {
                             said(phone, FromBridge::Failed(code));
                         }
                     }
@@ -323,6 +356,15 @@ async fn serve(
                 if address != Address::any() {
                     said(phones.number(address), FromBridge::BleResponse(value));
                 }
+            }
+            event = ranging_asked.next(), if ranging => {
+                let Some(CharacteristicControlEvent::Notify(writer)) = event else { continue };
+                let phone = phones.number(writer.device_address());
+                phones.channels.entry(phone).or_default().ranging = Some(writer);
+            }
+            written = arrived.recv(), if ranging => {
+                let Some((address, value)) = written else { continue };
+                said(phones.number(address), FromBridge::BleRanging(value));
             }
             phone = leaving.recv() => {
                 let Some(phone) = phone else { continue };

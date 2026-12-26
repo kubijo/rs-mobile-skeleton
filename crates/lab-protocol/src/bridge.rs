@@ -22,6 +22,9 @@ pub enum ToBridge {
     BleVerdict(u8),
     /// Drop the connected phone.
     BleDisconnect,
+    /// Notify the connected phone of a [`ranging`](crate::ranging) message. Only a bridge that
+    /// serves the ranging characteristic is sent one.
+    BleRanging(Vec<u8>),
     /// Start or stop looking for a contactless card.
     NfcPoll(bool),
     /// Send a command frame to the card in the field and report its answer.
@@ -41,6 +44,8 @@ pub enum FromBridge {
     BleResponse(Vec<u8>),
     /// The phone is gone.
     BleDisconnected,
+    /// The phone wrote a [`ranging`](crate::ranging) message.
+    BleRanging(Vec<u8>),
     /// A card entered the field; its anticollision identifier follows.
     NfcCardFound(Vec<u8>),
     /// The card's answer to the last [`ToBridge::NfcExchange`].
@@ -62,6 +67,7 @@ const BLE_ADVERTISE: u8 = 0x10;
 const BLE_CHALLENGE: u8 = 0x11;
 const BLE_VERDICT: u8 = 0x12;
 const BLE_DISCONNECT: u8 = 0x13;
+const BLE_RANGING: u8 = 0x14;
 const NFC_POLL: u8 = 0x20;
 const NFC_EXCHANGE: u8 = 0x21;
 
@@ -69,6 +75,7 @@ const BLE_CONNECTED: u8 = 0x90;
 const BLE_SUBSCRIBED: u8 = 0x91;
 const BLE_RESPONSE: u8 = 0x92;
 const BLE_DISCONNECTED: u8 = 0x93;
+const BLE_RANGED: u8 = 0x94;
 const NFC_CARD_FOUND: u8 = 0xA0;
 const NFC_ANSWER: u8 = 0xA1;
 const NFC_CARD_LOST: u8 = 0xA2;
@@ -91,6 +98,7 @@ impl ToBridge {
             Self::BleChallenge(challenge) => frame(BLE_CHALLENGE, challenge),
             Self::BleVerdict(byte) => frame(BLE_VERDICT, &[*byte]),
             Self::BleDisconnect => frame(BLE_DISCONNECT, &[]),
+            Self::BleRanging(message) => frame(BLE_RANGING, message),
             Self::NfcPoll(on) => frame(NFC_POLL, &[u8::from(*on)]),
             Self::NfcExchange(command) => frame(NFC_EXCHANGE, command),
         }
@@ -111,6 +119,7 @@ impl ToBridge {
                 .map_err(|_| Unreadable),
             [BLE_VERDICT, byte] => Ok(Self::BleVerdict(*byte)),
             [BLE_DISCONNECT] => Ok(Self::BleDisconnect),
+            [BLE_RANGING, message @ ..] => Ok(Self::BleRanging(message.to_vec())),
             [NFC_POLL, on] => Ok(Self::NfcPoll(*on != 0)),
             [NFC_EXCHANGE, command @ ..] => Ok(Self::NfcExchange(command.to_vec())),
             _ => Err(Unreadable),
@@ -127,6 +136,7 @@ impl FromBridge {
             Self::BleSubscribed => frame(BLE_SUBSCRIBED, &[]),
             Self::BleResponse(response) => frame(BLE_RESPONSE, response),
             Self::BleDisconnected => frame(BLE_DISCONNECTED, &[]),
+            Self::BleRanging(message) => frame(BLE_RANGED, message),
             Self::NfcCardFound(identifier) => frame(NFC_CARD_FOUND, identifier),
             Self::NfcAnswer(answer) => frame(NFC_ANSWER, answer),
             Self::NfcCardLost => frame(NFC_CARD_LOST, &[]),
@@ -147,6 +157,7 @@ impl FromBridge {
             [BLE_SUBSCRIBED] => Ok(Self::BleSubscribed),
             [BLE_RESPONSE, response @ ..] => Ok(Self::BleResponse(response.to_vec())),
             [BLE_DISCONNECTED] => Ok(Self::BleDisconnected),
+            [BLE_RANGED, message @ ..] => Ok(Self::BleRanging(message.to_vec())),
             [NFC_CARD_FOUND, identifier @ ..] => Ok(Self::NfcCardFound(identifier.to_vec())),
             [NFC_ANSWER, answer @ ..] => Ok(Self::NfcAnswer(answer.to_vec())),
             [NFC_CARD_LOST] => Ok(Self::NfcCardLost),
@@ -170,6 +181,7 @@ mod tests {
             ToBridge::BleChallenge([3; CHALLENGE_LEN]),
             ToBridge::BleVerdict(1),
             ToBridge::BleDisconnect,
+            ToBridge::BleRanging(vec![2, 0, 9]),
             ToBridge::NfcPoll(true),
             ToBridge::NfcExchange(vec![0x00, 0xA4, 0x04, 0x00]),
         ] {
@@ -185,6 +197,7 @@ mod tests {
             FromBridge::BleSubscribed,
             FromBridge::BleResponse(vec![1, 2, 3]),
             FromBridge::BleDisconnected,
+            FromBridge::BleRanging(vec![1, 0, 7, 7]),
             FromBridge::NfcCardFound(vec![4, 5, 6, 7]),
             FromBridge::NfcAnswer(vec![0x90, 0x00]),
             FromBridge::NfcCardLost,

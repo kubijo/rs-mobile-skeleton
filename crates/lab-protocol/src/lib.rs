@@ -10,11 +10,12 @@
 
 pub mod apdu;
 pub mod bridge;
+pub mod ranging;
 
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
-/// The Bluetooth service a reader advertises, and its three characteristics.
+/// The Bluetooth service a reader advertises, and its characteristics.
 pub mod ble {
     /// The service a phone scans for.
     pub const SERVICE: &str = "7b1e0001-5c3a-4f0e-9d2b-6a8c4e1f0a01";
@@ -24,6 +25,9 @@ pub mod ble {
     pub const RESPONSE: &str = "7b1e0003-5c3a-4f0e-9d2b-6a8c4e1f0a01";
     /// Reader to phone, by notification: one byte, a [`Verdict`](super::Verdict).
     pub const VERDICT: &str = "7b1e0004-5c3a-4f0e-9d2b-6a8c4e1f0a01";
+    /// Both ways, by write and by notification: the [`ranging`](super::ranging) messages. Only a
+    /// reader with an ultra-wideband radio has it.
+    pub const RANGING: &str = "7b1e0005-5c3a-4f0e-9d2b-6a8c4e1f0a01";
 }
 
 /// How long a challenge is.
