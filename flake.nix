@@ -321,14 +321,13 @@
           # same shapes, as images each tints itself. A side is 24 of each platform's layout units.
           tabGlyphs = map (lib.removeSuffix ".svg") (attrNames (readDir ./assets/tabs));
           tabGlyph = name: ./assets/tabs + "/${name}.svg";
-          # Pixels to a side at each Android screen density.
-          androidGlyphSizes = {
-            mdpi = 24;
-            hdpi = 36;
-            xhdpi = 48;
-            xxhdpi = 72;
-            xxxhdpi = 96;
-          };
+          # The same drawings as Kotlin, for the shared view: it draws them as shapes, at any size,
+          # with no resource system between a platform and its glyphs.
+          tabGlyphsKotlin = pkgs.runCommand "skeleton-tab-glyphs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            mkdir -p $out/commonMain/kotlin/skeleton/ui
+            python3 ${./scripts/glyphs-to-kotlin.py} ${./assets/tabs} \
+              > $out/commonMain/kotlin/skeleton/ui/TabGlyphData.kt
+          '';
           # The same at each scale an iPhone's screen comes in.
           iosGlyphScales = [
             1
@@ -359,8 +358,8 @@
             };
           });
 
-          # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `bindings/`,
-          # `res/` with the icon, `composeResources/` with the tab glyphs, and `app.properties`.
+          # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `bindings/`
+          # and `glyphs/` as Kotlin, `res/` with the icon, and `app.properties`.
           androidInputs = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             lib.concatStrings (
               lib.mapAttrsToList (abi: target: ''
@@ -377,21 +376,10 @@
                   resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
                 ''
               ) androidIconSizes
-              ++ lib.mapAttrsToList (
-                density: size:
-                let
-                  pixels = toString size;
-                in
-                ''
-                  mkdir -p $out/composeResources/drawable-${density}
-                ''
-                + lib.concatMapStrings (name: ''
-                  resvg --width ${pixels} --height ${pixels} ${tabGlyph name} $out/composeResources/drawable-${density}/tab_${name}.png
-                '') tabGlyphs
-              ) androidGlyphSizes
             )
             + ''
               cp -r ${bindings}/kmp $out/bindings
+              cp -r ${tabGlyphsKotlin} $out/glyphs
               cp ${appConfig}/app.properties $out/
 
               # Which NFC application the phone answers for when it plays a card.

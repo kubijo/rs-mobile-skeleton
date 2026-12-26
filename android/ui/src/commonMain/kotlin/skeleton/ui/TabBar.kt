@@ -22,24 +22,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
 import skeleton.core.BarStyle
 import skeleton.core.Screen
 import skeleton.core.TabItem
-import skeleton.ui.res.Res
-import skeleton.ui.res.tab_about
-import skeleton.ui.res.tab_key
-import skeleton.ui.res.tab_lab
 
 /**
  * The bar that switches between the app's screens.
  *
  * The core says which tabs there are, in what order, and gives the bar's measurements and colours.
- * The glyphs are the ones Nix rendered from `assets/tabs`.
+ * The glyphs are the drawings in `assets/tabs`.
  */
 @Composable
 fun TabBar(tabs: List<TabItem>, style: BarStyle, onSelect: (Screen) -> Unit) {
@@ -75,7 +74,7 @@ fun TabBar(tabs: List<TabItem>, style: BarStyle, onSelect: (Screen) -> Unit) {
                 )
                 Spacer(Modifier.weight(1f))
                 Icon(
-                    painter = painterResource(tab.screen.glyph()),
+                    imageVector = glyph(tab.icon),
                     // The title beside it already says what the tab is.
                     contentDescription = null,
                     modifier = Modifier.size(style.iconSize.dp),
@@ -92,13 +91,49 @@ fun TabBar(tabs: List<TabItem>, style: BarStyle, onSelect: (Screen) -> Unit) {
 /** The core's `0xAARRGGBB`. */
 private fun UInt.colour(): Color = Color(toInt())
 
+/** One shape of a glyph: an outline in SVG's path notation, and how to paint it. */
+internal class GlyphShape(
+    val path: String,
+    val filled: Boolean,
+    val evenOdd: Boolean,
+    val strokeWidth: Float,
+    val roundCaps: Boolean,
+)
+
+/** A glyph as it was drawn: the size of its canvas and the shapes on it. */
+internal class GlyphData(val width: Float, val height: Float, val shapes: List<GlyphShape>)
+
 /**
- * The glyph for a screen. Resources are named when the app is built, so the name the core gives
- * cannot be looked up; a screen without a line here does not compile.
+ * The glyphs by the names the core gives its tabs. `tabGlyphData` is the drawings in `assets/tabs`,
+ * written out as Kotlin by Nix; a test in the core holds every screen to having one.
  */
-private fun Screen.glyph(): DrawableResource =
-    when (this) {
-        Screen.KEY -> Res.drawable.tab_key
-        Screen.LAB -> Res.drawable.tab_lab
-        Screen.ABOUT -> Res.drawable.tab_about
-    }
+private val glyphs: Map<String, ImageVector> by lazy {
+    tabGlyphData.mapValues { (_, glyph) -> glyph.vector() }
+}
+
+private fun glyph(name: String): ImageVector =
+    glyphs[name] ?: error("no drawing in assets/tabs for the tab glyph `$name`")
+
+private fun GlyphData.vector(): ImageVector =
+    ImageVector.Builder(
+            defaultWidth = width.dp,
+            defaultHeight = height.dp,
+            viewportWidth = width,
+            viewportHeight = height,
+        )
+        .apply {
+            shapes.forEach { shape ->
+                // Any colour will do: the bar tints the whole glyph.
+                val ink = SolidColor(Color.Black)
+                addPath(
+                    pathData = addPathNodes(shape.path),
+                    pathFillType =
+                        if (shape.evenOdd) PathFillType.EvenOdd else PathFillType.NonZero,
+                    fill = if (shape.filled) ink else null,
+                    stroke = if (shape.strokeWidth > 0f) ink else null,
+                    strokeLineWidth = shape.strokeWidth,
+                    strokeLineCap = if (shape.roundCaps) StrokeCap.Round else StrokeCap.Butt,
+                )
+            }
+        }
+        .build()

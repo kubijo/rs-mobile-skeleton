@@ -24,6 +24,7 @@ fi
 
 # gradle2nix starts Gradle on the Java it runs on itself for its first question, whatever
 # `--gradle-jdk` says, and Gradle 8 cannot compile build scripts on the shell's newer one.
+# The tasks go in one option, separated by commas: given twice, only the last one counts.
 export JAVA_HOME="$GRADLE_JDK"
 export PATH="$GRADLE_JDK/bin:$PATH"
 
@@ -32,7 +33,5 @@ gradle2nix \
     --gradle-jdk "$GRADLE_JDK" \
     --project android \
     --out-dir android \
-    --task :app:assembleDebug \
-    --task :app:lintDebug \
-    --task :ui:jvmJar \
+    --task :app:assembleDebug,:app:lintDebug,:ui:jvmJar \
     -- "-Pandroid.aapt2FromMavenOverride=$ANDROID_AAPT2"
