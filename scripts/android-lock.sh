@@ -34,4 +34,5 @@ gradle2nix \
     --out-dir android \
     --task :app:assembleDebug \
     --task :app:lintDebug \
+    --task :ui:jvmJar \
     -- "-Pandroid.aapt2FromMavenOverride=$ANDROID_AAPT2"

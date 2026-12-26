@@ -57,6 +57,8 @@ pub struct Android {
     pub target_sdk: u32,
     /// The Android whose APIs the app is compiled against.
     pub compile_sdk: u32,
+    /// The minor release of that Android, for the SDKs Google publishes between two numbers.
+    pub compile_sdk_minor: u32,
     /// The SDK build tools, as `major.minor.patch`.
     pub build_tools: String,
 }
@@ -148,6 +150,10 @@ impl AppConfig {
             ("android.min_sdk", self.android.min_sdk.to_string()),
             ("android.target_sdk", self.android.target_sdk.to_string()),
             ("android.compile_sdk", self.android.compile_sdk.to_string()),
+            (
+                "android.compile_sdk_minor",
+                self.android.compile_sdk_minor.to_string(),
+            ),
             ("android.build_tools", self.android.build_tools.clone()),
             ("ios.deployment_target", self.ios.deployment_target.clone()),
             ("ios.development_team", self.ios.development_team.clone()),
@@ -343,6 +349,7 @@ build = 7
 min_sdk = 26
 target_sdk = 36
 compile_sdk = 36
+compile_sdk_minor = 0
 build_tools = "36.0.0"
 
 [ios]
@@ -457,7 +464,7 @@ source = "assets/icon.svg"
             properties.contains("\nandroid.build_tools=36.0.0\n"),
             "{properties}"
         );
-        assert_eq!(properties.lines().count(), 13);
+        assert_eq!(properties.lines().count(), 14);
     }
 
     #[test]

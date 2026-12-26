@@ -19,8 +19,11 @@ build = 1
 min_sdk = 26
 # The Android whose behaviour the app is written for.
 target_sdk = 36
-# The Android whose APIs the app is compiled against. The flake installs this platform.
-compile_sdk = 36
+# The Android whose APIs the app is compiled against, as the number and the minor release Google
+# publishes between two numbers. The flake installs this platform. The shared view's toolkit
+# (Compose Multiplatform) sets the floor here.
+compile_sdk = 37
+compile_sdk_minor = 1
 # The SDK build tools. The flake installs this version.
 build_tools = "36.0.0"
 

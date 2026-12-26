@@ -59,6 +59,17 @@ jobs:
           name: lab-bridge
           path: .tmp/lab-bridge/*.fap
           if-no-files-found: error
+  # Temporary: regenerates the Gradle lock and prints it.
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: nix develop .#lean --command just android lock
+      - run: scripts/ci-print-lock.sh
   android:
     runs-on: ubuntu-latest
     # The recorded walk is posted to the pull request, and its video is uploaded to the repository.

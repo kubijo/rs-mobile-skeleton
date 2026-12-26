@@ -168,6 +168,23 @@
         "type": "github"
       }
     },
+    "oxikt-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796397942,
+        "narHash": "sha256-AYfpHXK8VQeChOhembFy9uHlzveS0eOoGK5woGKCFG0=",
+        "owner": "UbiqueInnovation",
+        "repo": "oxikt",
+        "rev": "a98174816d5cd3b71f89c5c87b140e1887563387",
+        "type": "github"
+      },
+      "original": {
+        "owner": "UbiqueInnovation",
+        "ref": "v1.5.0",
+        "repo": "oxikt",
+        "type": "github"
+      }
+    },
     "pyproject-build-systems": {
       "inputs": {
         "nixpkgs": [
@@ -224,6 +241,7 @@
         "gradle2nix": "gradle2nix",
         "nix-tools": "nix-tools",
         "nixpkgs": "nixpkgs_2",
+        "oxikt-src": "oxikt-src",
         "rust-overlay": "rust-overlay"
       }
     },

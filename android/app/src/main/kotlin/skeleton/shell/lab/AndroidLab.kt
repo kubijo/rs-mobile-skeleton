@@ -10,18 +10,14 @@ import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.nfc.cardemulation.HostApduService
 import android.os.Bundle
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.AndroidViewModel
-import uniffi.skeleton_core.Lab
-import uniffi.skeleton_core.LabEffect
-import uniffi.skeleton_core.LabEvent
-import uniffi.skeleton_core.LabStep
-import uniffi.skeleton_core.LabView
-import uniffi.skeleton_core.Radio
-import uniffi.skeleton_core.labIdentifiers
+import skeleton.core.Lab
+import skeleton.core.LabEffect
+import skeleton.core.LabEvent
+import skeleton.core.LabStep
+import skeleton.core.Radio
+import skeleton.core.labIdentifiers
+import skeleton.ui.LabPlatform
 
 /**
  * Where the lab's one core object lives.
@@ -32,7 +28,7 @@ import uniffi.skeleton_core.labIdentifiers
 object LabHub {
     val lab = Lab()
 
-    /** The screen, while there is one, to be shown what a card exchange changed. */
+    /** The screen's model, while there is one, to be shown what a card exchange changed. */
     @Volatile var screen: ((LabStep) -> Unit)? = null
 }
 
@@ -56,50 +52,62 @@ class CardService : HostApduService() {
     }
 }
 
-/** The lab screen's logic: pass events to the core, show what it returns, do what it asks. */
-class LabModel(application: Application) : AndroidViewModel(application) {
-    private val lab = LabHub.lab
-    private val central = BleCentral(application, labIdentifiers(), ::send)
+/** Android's radios and sensors, as the shared lab screen asks for them. */
+class AndroidLabPlatform(private val application: Application) : LabPlatform {
+    override var report: (LabEvent) -> Unit = {}
+
+    /**
+     * Shows the system's permission prompt. Only a screen can, so the activity sets this while it
+     * exists, and calls [permissionsAnswered] with the outcome.
+     */
+    var askForPermissions: ((List<String>) -> Unit)? = null
+
+    private val central = BleCentral(application, labIdentifiers()) { report(it) }
     private val motion =
         Motion(application) { acceleration, rotation ->
-            send(LabEvent.Moved(acceleration, rotation))
+            report(LabEvent.Moved(acceleration, rotation))
         }
-
-    var view: LabView by mutableStateOf(lab.view())
-        private set
 
     private val bluetoothSwitched =
         object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = refreshRadios()
+            override fun onReceive(context: Context, intent: Intent) = permissionsAnswered()
         }
 
     init {
-        LabHub.screen = { step -> view = step.view }
         ContextCompat.registerReceiver(
             application,
             bluetoothSwitched,
             IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        refreshRadios()
     }
 
-    /**
-     * Tells the core what the radios can do now: after a permission answer, or a return to the
-     * screen.
-     */
-    fun refreshRadios() {
-        send(LabEvent.BluetoothChanged(central.radio()))
-        send(LabEvent.NfcChanged(nfc()))
+    override fun bluetooth(): Radio = central.radio()
+
+    override fun nfc(): Radio {
+        val adapter = NfcAdapter.getDefaultAdapter(application)
+        val emulates =
+            application.packageManager.hasSystemFeature(
+                PackageManager.FEATURE_NFC_HOST_CARD_EMULATION
+            )
+        return when {
+            adapter == null || !emulates -> Radio.UNSUPPORTED
+            adapter.isEnabled -> Radio.ON
+            else -> Radio.OFF
+        }
     }
 
-    fun send(event: LabEvent) {
-        val step = lab.handle(event)
-        view = step.view
-        step.effects.forEach(::perform)
+    override fun askForBluetooth() {
+        askForPermissions?.invoke(BleCentral.permissions())
     }
 
-    private fun perform(effect: LabEffect) {
+    /** The person answered a prompt, or switched Bluetooth: tell the core where things stand. */
+    fun permissionsAnswered() {
+        report(LabEvent.BluetoothChanged(bluetooth()))
+        report(LabEvent.NfcChanged(nfc()))
+    }
+
+    override fun perform(effect: LabEffect) {
         when (effect) {
             is LabEffect.StartScan -> central.startScan()
             is LabEffect.StopScan -> central.stopScan()
@@ -116,24 +124,8 @@ class LabModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun nfc(): Radio {
-        val application = getApplication<Application>()
-        val adapter = NfcAdapter.getDefaultAdapter(application)
-        val emulates =
-            application.packageManager.hasSystemFeature(
-                PackageManager.FEATURE_NFC_HOST_CARD_EMULATION
-            )
-        return when {
-            adapter == null || !emulates -> Radio.UNSUPPORTED
-            adapter.isEnabled -> Radio.ON
-            else -> Radio.OFF
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        LabHub.screen = null
-        getApplication<Application>().unregisterReceiver(bluetoothSwitched)
+    override fun close() {
+        application.unregisterReceiver(bluetoothSwitched)
         central.close()
         motion.stop()
     }

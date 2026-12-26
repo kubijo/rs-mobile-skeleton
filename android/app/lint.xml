@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <lint>
   <issue id="all">
-    <!-- The generated bindings are UniFFI's code, not this project's to fix. -->
+    <!-- The generated bindings are a generator's code, not this project's to fix. -->
     <!-- They are reached through a link, so lint may name them by either path. -->
-    <ignore regexp=".*/android/inputs/kotlin/.*"/>
+    <ignore regexp=".*/android/inputs/bindings/.*"/>
     <ignore regexp=".*skeleton-android-inputs.*"/>
   </issue>
 </lint>

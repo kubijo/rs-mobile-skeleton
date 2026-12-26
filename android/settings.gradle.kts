@@ -16,4 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "skeleton"
 
-include(":app")
+// The Android app, and the view it shares with every other platform.
+include(":app", ":ui")

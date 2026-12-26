@@ -8,8 +8,8 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.os.Build
 import java.util.UUID
-import uniffi.skeleton_core.LabEvent
-import uniffi.skeleton_core.LabIdentifiers
+import skeleton.core.LabEvent
+import skeleton.core.LabIdentifiers
 
 /**
  * The descriptor every notifying characteristic has, by which a client switches notifications on.

@@ -16,9 +16,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import java.util.UUID
-import uniffi.skeleton_core.LabEvent
-import uniffi.skeleton_core.LabIdentifiers
-import uniffi.skeleton_core.Radio
+import skeleton.core.LabEvent
+import skeleton.core.LabIdentifiers
+import skeleton.core.Radio
 
 private const val RSSI_EVERY_MS = 1000L
 

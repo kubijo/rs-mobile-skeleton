@@ -13,6 +13,13 @@
     gradle2nix.url = "github:tadfisher/gradle2nix/v2";
     # Builds the Rust core in the Nix sandbox, with its dependencies cached apart from it.
     crane.url = "github:ipetkov/crane/v0.24.0";
+    # Generates the Kotlin Multiplatform half of the Rust core's bindings: one Kotlin interface
+    # for Android, iOS and the desktop. Only its generator is built from here; the library its
+    # output calls into is a Gradle dependency, and the two must carry the same version.
+    oxikt-src = {
+      url = "github:UbiqueInnovation/oxikt/v1.5.0";
+      flake = false;
+    };
   };
 
   outputs =
@@ -23,6 +30,7 @@
       rust-overlay,
       gradle2nix,
       crane,
+      oxikt-src,
     }:
     let
       inherit (builtins)
@@ -66,7 +74,15 @@
 
           # Google ships no SDK build tools for Linux on ARM.
           hasAndroid = system != "aarch64-linux";
-          androidPlatform = toString app.android.compile_sdk;
+          # The platform the app is compiled against, in the SDK's own naming: `37`, or `37.1`
+          # for a minor release.
+          androidPlatform =
+            toString app.android.compile_sdk
+            + lib.optionalString (
+              app.android.compile_sdk_minor != 0
+            ) ".${toString app.android.compile_sdk_minor}";
+          # The Android the emulator boots: the one the app is written for.
+          emulatorPlatform = toString app.android.target_sdk;
           # The emulator runs its host's own CPU.
           androidAbi = if pkgs.stdenv.hostPlatform.isAarch64 then "arm64-v8a" else "x86_64";
           # The plain Android image: smaller than Google's, and it draws its screen,
@@ -83,6 +99,10 @@
                   includeNDK = true;
                 }
                 // lib.optionalAttrs emulator {
+                  platformVersions = lib.unique [
+                    androidPlatform
+                    emulatorPlatform
+                  ];
                   includeEmulator = true;
                   includeSystemImages = true;
                   systemImageTypes = [ androidImage ];
@@ -110,15 +130,17 @@
           # Every crate in `Cargo.lock`, fetched by Nix. crane links each crate into place;
           # UniFFI's generator finds its templates by walking up from its own sources, which
           # leads out of a link and into nowhere, so here the crates are copied instead.
-          rustCrates =
+          cratesFor =
+            src:
             let
-              linked = craneLib.vendorCargoDeps { src = rustSrc; };
+              linked = craneLib.vendorCargoDeps { inherit src; };
             in
             pkgs.runCommand "vendor-cargo-deps-copied" { } ''
               cp -rL ${linked} $out
               chmod -R u+w $out
               substituteInPlace $out/config.toml --replace-fail ${linked} $out
             '';
+          rustCrates = cratesFor rustSrc;
           rustArgs = {
             src = rustSrc;
             cargoVendorDir = rustCrates;
@@ -224,7 +246,20 @@
             }
           );
 
-          # The Swift and Kotlin bindings, generated from the core's own library.
+          # OxiKT's generator, built from its own workspace and lock file.
+          oxiktBindgen = craneLib.buildPackage {
+            pname = "oxikt-bindgen";
+            version = "1.5.0";
+            src = oxikt-src;
+            cargoVendorDir = cratesFor oxikt-src;
+            cargoExtraArgs = "--locked --package uniffi_bindgen_kotlin_multiplatform";
+            strictDeps = true;
+            doCheck = false;
+          };
+
+          # The Swift and Kotlin bindings, generated from the core's own library. `kmp/` is laid
+          # out as Gradle lays out a multiplatform module's source sets, with the C headers
+          # Kotlin reads on iOS beside them.
           bindings = craneLib.mkCargoDerivation (
             hostArgs
             // {
@@ -233,13 +268,16 @@
               buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core --package uniffi-bindgen";
               doInstallCargoArtifacts = false;
               installPhaseCommand = ''
-                for language in kotlin swift; do
-                  target/debug/uniffi-bindgen generate \
-                    --library target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
-                    --language "$language" \
-                    --no-format \
-                    --out-dir "$out/$language"
-                done
+                library=target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}
+                target/debug/uniffi-bindgen generate \
+                  --library "$library" \
+                  --language swift \
+                  --no-format \
+                  --out-dir "$out/swift"
+                ${oxiktBindgen}/bin/uniffi-bindgen-kotlin-multiplatform \
+                  --library "$library" \
+                  --package-name skeleton.core \
+                  --out-dir "$out/kmp"
               '';
             }
           );
@@ -321,8 +359,8 @@
             };
           });
 
-          # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `kotlin/`,
-          # `res/` with the icon and the tab glyphs, and `app.properties`.
+          # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `bindings/`,
+          # `res/` with the icon, `composeResources/` with the tab glyphs, and `app.properties`.
           androidInputs = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             lib.concatStrings (
               lib.mapAttrsToList (abi: target: ''
@@ -345,15 +383,15 @@
                   pixels = toString size;
                 in
                 ''
-                  mkdir -p $out/res/drawable-${density}
+                  mkdir -p $out/composeResources/drawable-${density}
                 ''
                 + lib.concatMapStrings (name: ''
-                  resvg --width ${pixels} --height ${pixels} ${tabGlyph name} $out/res/drawable-${density}/tab_${name}.png
+                  resvg --width ${pixels} --height ${pixels} ${tabGlyph name} $out/composeResources/drawable-${density}/tab_${name}.png
                 '') tabGlyphs
               ) androidGlyphSizes
             )
             + ''
-              cp -r ${bindings}/kotlin $out/kotlin
+              cp -r ${bindings}/kmp $out/bindings
               cp ${appConfig}/app.properties $out/
 
               # Which NFC application the phone answers for when it plays a card.
@@ -539,7 +577,7 @@
           # Gradle that sees that repository and nothing else: offline, with every repository
           # the build names pointed at the store.
           gradle = pkgs.writeShellScriptBin "gradle" ''
-            exec ${lib.getExe pkgs.gradle_8} --offline --init-script ${gradleRepo.gradleInitScript} "$@"
+            exec ${lib.getExe pkgs.gradle_9} --offline --init-script ${gradleRepo.gradleInitScript} "$@"
           '';
 
           project = nix-tools.lib.configure {
@@ -778,14 +816,14 @@
                 # Deprecated, but a host that still sets it to another SDK stops the build.
                 ANDROID_SDK_ROOT = androidSdk;
                 # What the emulator boots, in the SDK's own naming.
-                ANDROID_SYSTEM_IMAGE = "system-images;android-${androidPlatform};${androidImage};${androidAbi}";
+                ANDROID_SYSTEM_IMAGE = "system-images;android-${emulatorPlatform};${androidImage};${androidAbi}";
                 # For `scripts/android-lock.sh`, which starts Gradle without the wrapper above.
-                GRADLE_DIST = pkgs.gradle_8.unwrapped or pkgs.gradle_8;
+                GRADLE_DIST = pkgs.gradle_9.unwrapped or pkgs.gradle_9;
                 GRADLE_JDK = pkgs.jdk21;
                 ANDROID_AAPT2 = "${androidSdk}/build-tools/${app.android.build_tools}/aapt2";
                 GRADLE_OPTS = lib.concatStringsSep " " [
-                  # nixpkgs starts Gradle 8 on a Java newer than it can compile build scripts on;
-                  # this is the Java the build itself then runs on.
+                  # nixpkgs starts Gradle on its newest Java; the Android plugin is tested on this one,
+                  # so this is the Java the build itself runs on.
                   "-Dorg.gradle.java.home=${pkgs.jdk21}"
                   # The SDK is read-only and complete: the build must take aapt2 from it
                   # rather than download another.

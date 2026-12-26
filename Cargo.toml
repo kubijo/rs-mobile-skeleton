@@ -12,8 +12,10 @@ repository = "https://github.com/kubijo/rs-mobile-skeleton"
 
 [workspace.dependencies]
 # One version for the runtime, the build-time scaffolding and the binding generator:
-# bindings from one version do not load a library built with another.
-uniffi = "0.33"
+# bindings from one version do not load a library built with another. Held at exactly the version
+# the Kotlin Multiplatform generator (OxiKT) is written against: its output follows one release's
+# layout, so this moves when that generator does.
+uniffi = "=0.32.0"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 # The lab protocol's keyed hash.
