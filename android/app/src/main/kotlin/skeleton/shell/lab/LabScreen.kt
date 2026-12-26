@@ -39,7 +39,7 @@ private const val LOG_LINES_SHOWN = 30
 
 /** The wireless lab: switches that start each exchange, and readouts of what the radios report. */
 @Composable
-fun LabScreen(model: LabModel, onBack: () -> Unit) {
+fun LabScreen(model: LabModel) {
     val view = model.view
     val ask =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -51,14 +51,7 @@ fun LabScreen(model: LabModel, onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onBack) { Text("Back") }
-            Text(
-                "Wireless lab",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-        }
+        Text("Wireless lab", style = MaterialTheme.typography.headlineSmall)
         Text("Granted: ${view.granted}   Refused: ${view.refused}")
 
         Section("Bluetooth: ${view.bluetooth.words()}")

@@ -6,8 +6,11 @@
 
 mod lab;
 mod machine;
+mod shell;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+pub use shell::{BarStyle, Screen, ShellMachine, TabItem, bar_style};
 
 pub use lab::{
     LabEffect, LabEvent, LabMachine, LabStep, LabView, Link, Radio, ReaderView, Trend, Trigger,
@@ -75,6 +78,40 @@ impl Core {
     /// The machine holds plain data and every change to it completes or panics before the lock
     /// is released, so a poisoned lock still guards a consistent value.
     fn machine(&self) -> MutexGuard<'_, Machine> {
+        self.machine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The app's frame, held by whatever draws the bar of tabs.
+#[derive(Debug, Default, uniffi::Object)]
+pub struct Shell {
+    machine: Mutex<ShellMachine>,
+}
+
+#[uniffi::export]
+impl Shell {
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// The bar's tabs, in order, one of them selected.
+    #[must_use]
+    pub fn tabs(&self) -> Vec<TabItem> {
+        self.frame().tabs()
+    }
+
+    /// Switches to `screen` and returns the bar as it now is.
+    pub fn select(&self, screen: Screen) -> Vec<TabItem> {
+        let mut frame = self.frame();
+        frame.select(screen);
+        frame.tabs()
+    }
+}
+
+impl Shell {
+    fn frame(&self) -> MutexGuard<'_, ShellMachine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

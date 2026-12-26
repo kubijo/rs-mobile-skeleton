@@ -26,9 +26,12 @@
     }:
     let
       inherit (builtins)
+        attrNames
         fromTOML
+        readDir
         readFile
         replaceStrings
+        toJSON
         toString
         ;
       inherit (nixpkgs) lib;
@@ -100,6 +103,8 @@
               ./crates
               # A test holds the bridge app's copy of the protocol's identifiers to the original.
               ./flipper/lab_bridge/lab_ids.h
+              # Another holds the tab bar's screens to the glyphs drawn for them.
+              ./assets/tabs
             ];
           };
           # Every crate in `Cargo.lock`, fetched by Nix. crane links each crate into place;
@@ -274,8 +279,50 @@
             xxhdpi = 324;
             xxxhdpi = 432;
           };
+          # The tab bar's glyphs: every drawing in `assets/tabs`, by name. Both platforms get the
+          # same shapes, as images each tints itself. A side is 24 of each platform's layout units.
+          tabGlyphs = map (lib.removeSuffix ".svg") (attrNames (readDir ./assets/tabs));
+          tabGlyph = name: ./assets/tabs + "/${name}.svg";
+          # Pixels to a side at each Android screen density.
+          androidGlyphSizes = {
+            mdpi = 24;
+            hdpi = 36;
+            xhdpi = 48;
+            xxhdpi = 72;
+            xxxhdpi = 96;
+          };
+          # The same at each scale an iPhone's screen comes in.
+          iosGlyphScales = [
+            1
+            2
+            3
+          ];
+          iosGlyphFile = name: scale: "tab_${name}@${toString scale}x.png";
+          # What an asset catalog wants beside the images: which file is which scale, and that
+          # the image is a shape to be tinted, not a picture.
+          iosGlyphContents =
+            name:
+            pkgs.writeText "Contents.json" (toJSON {
+              images = map (scale: {
+                idiom = "universal";
+                scale = "${toString scale}x";
+                filename = iosGlyphFile name scale;
+              }) iosGlyphScales;
+              info = {
+                author = "xcode";
+                version = 1;
+              };
+              properties.template-rendering-intent = "template";
+            });
+          iosCatalogContents = pkgs.writeText "Contents.json" (toJSON {
+            info = {
+              author = "xcode";
+              version = 1;
+            };
+          });
+
           # Everything Gradle is handed rather than makes: `jniLibs/CPU/libskeleton_core.so`, `kotlin/`,
-          # `res/` with the icon, and `app.properties`.
+          # `res/` with the icon and the tab glyphs, and `app.properties`.
           androidInputs = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
             lib.concatStrings (
               lib.mapAttrsToList (abi: target: ''
@@ -292,6 +339,18 @@
                   resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
                 ''
               ) androidIconSizes
+              ++ lib.mapAttrsToList (
+                density: size:
+                let
+                  pixels = toString size;
+                in
+                ''
+                  mkdir -p $out/res/drawable-${density}
+                ''
+                + lib.concatMapStrings (name: ''
+                  resvg --width ${pixels} --height ${pixels} ${tabGlyph name} $out/res/drawable-${density}/tab_${name}.png
+                '') tabGlyphs
+              ) androidGlyphSizes
             )
             + ''
               cp -r ${bindings}/kotlin $out/kotlin
@@ -323,6 +382,29 @@
               mkdir -p $out/${target}
               cp ${iosCoreFor target}/lib/libskeleton_core.a $out/${target}/
             '') iosTargets
+            + ''
+              mkdir -p $out/Tabs.xcassets
+              cp ${iosCatalogContents} $out/Tabs.xcassets/Contents.json
+            ''
+            + lib.concatMapStrings (
+              name:
+              let
+                set = "$out/Tabs.xcassets/tab_${name}.imageset";
+              in
+              ''
+                mkdir -p ${set}
+                cp ${iosGlyphContents name} ${set}/Contents.json
+              ''
+              + lib.concatMapStrings (
+                scale:
+                let
+                  pixels = toString (24 * scale);
+                in
+                ''
+                  resvg --width ${pixels} --height ${pixels} ${tabGlyph name} ${set}/${iosGlyphFile name scale}
+                ''
+              ) iosGlyphScales
+            ) tabGlyphs
             + ''
               cp -r ${bindings}/swift $out/swift
               cp ${appConfig}/App.xcconfig $out/
@@ -622,8 +704,12 @@
                   ++ lib.optional (hasAndroid && android) gradle
                   # Rewrites `android/gradle.lock`, which is the one time Gradle goes online.
                   ++ lib.optional lock gradle2nix.packages.${system}.gradle2nix
-                  # Generates the Xcode project. Xcode itself is the one tool Nix cannot provide.
-                  ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.xcodegen
+                  # Generates the Xcode project, and reads the list of connected iPhones for
+                  # `just ios device`. Xcode itself is the one tool Nix cannot provide.
+                  ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+                    pkgs.xcodegen
+                    pkgs.jq
+                  ]
                   # Drives either app through `ui/flow.yaml` and records it.
                   ++ lib.optional ui pkgs.maestro;
               }

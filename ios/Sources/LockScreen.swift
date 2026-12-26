@@ -21,8 +21,6 @@ struct LockScreen: View {
             }
             .buttonStyle(.borderedProminent)
             Text("Unlocks: \(model.view.unlockCount)")
-            Text("\(info.id) \(info.version) (\(info.build))")
-                .font(.footnote)
         }
         .padding(24)
     }

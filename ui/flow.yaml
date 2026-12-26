@@ -28,4 +28,11 @@ appId: ${APP_ID}
     timeout: 10000
 - assertVisible: "Unlocks: 2"
 
+# The bar of tabs is the same on both platforms, down to its titles. The lab's tab is left alone
+# here: opening it makes iOS ask for Bluetooth, and a walk has nobody to answer.
+- tapOn: About
+- assertVisible: About this app
+- tapOn: Key
+- assertVisible: "Unlocks: 2"
+
 - stopRecording

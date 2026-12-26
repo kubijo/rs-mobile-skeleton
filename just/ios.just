@@ -25,11 +25,15 @@ config: toolchain inputs
     @cp {{ inputs }}/App.xcconfig {{ generated }}/App.xcconfig
     @chmod u+w {{ generated }}/App.xcconfig
 
-# The app icon, at the one size Xcode derives every other from.
+# The app icon, at the one size Xcode derives every other from, and the tab bar's glyphs.
 [private]
 icon: inputs
     @cp {{ inputs }}/icon.png ios/Assets.xcassets/AppIcon.appiconset/icon.png
     @chmod u+w ios/Assets.xcassets/AppIcon.appiconset/icon.png
+    @rm -rf {{ generated }}/Tabs.xcassets
+    @mkdir -p {{ generated }}
+    @cp -R {{ inputs }}/Tabs.xcassets {{ generated }}/Tabs.xcassets
+    @chmod -R u+w {{ generated }}/Tabs.xcassets
 
 # What Xcode is handed rather than makes: the Rust core as static libraries for devices and for the
 # simulator, its Swift bindings, the icon, and `app.toml` as build settings.
@@ -77,6 +81,17 @@ run: build
     {{ xcode }} xcrun simctl install "$device" {{ app }}
     {{ xcode }} xcrun simctl launch "$device" "$id"
     {{ xcode }} open -a Simulator
+
+# Sign the app and put it on the iPhone plugged into this Mac. Each thing that can be in the way
+# (no signing team, no paired phone, Developer Mode, an untrusted developer) stops it with what
+# to do next. Never run against a real phone: see `scripts/ios-device.sh`.
+device: project
+    #!/usr/bin/env bash
+    set -euo pipefail
+    id="$(just dev config app.id)"
+    team="$(just dev config ios.development_team)"
+    jq="$(nix develop .#lean --command sh -c 'command -v jq')"
+    {{ xcode }} JQ="$jq" DEVICE="${DEVICE:-}" scripts/ios-device.sh "$id" "$team" ios/App.xcodeproj .tmp/ios/device
 
 # Walk the app through `ui/flow.yaml` on a headless simulator and record it into `.tmp/ui/ios`.
 ui: build

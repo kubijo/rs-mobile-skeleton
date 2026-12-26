@@ -18,6 +18,8 @@ targets:
       - Assets.xcassets
       # The Swift bindings for the Rust core.
       - Generated/Sources
+      # The tab bar's glyphs, rendered from `assets/tabs`.
+      - Generated/Tabs.xcassets
     dependencies:
       # The Rust core, as a static library for devices and for the simulator.
       - framework: Generated/SkeletonCore.xcframework
