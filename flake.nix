@@ -597,6 +597,8 @@
               };
               xml = true;
               svg = true;
+              # The script that writes the tab glyphs out as Kotlin.
+              python = true;
               ignoreFile.patterns = [ "**/.gitignore" ];
               # nix-tools has no Kotlin or Swift entry.
               extraFormatters = {
@@ -633,6 +635,7 @@
 
             lint = {
               xml = true;
+              python = true;
               # Every relative link in the Markdown must lead to a file.
               links = true;
               extraCheckers.swift = {
