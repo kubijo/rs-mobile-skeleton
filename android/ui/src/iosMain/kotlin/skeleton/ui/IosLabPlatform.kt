@@ -16,11 +16,13 @@ import skeleton.core.labIdentifiers
 /**
  * The phone's radios and sensors on iOS, in plain values. Swift implements it.
  *
- * Kotlin could call Bluetooth and the motion sensors itself, but Apple's card emulation exists
- * only for Swift, so the three live together on that side and this is the line between the two.
+ * Kotlin could call Bluetooth and the motion sensors itself, but Apple's card emulation exists only
+ * for Swift, so the three live together on that side and this is the line between the two.
  * Everything here is called, and calls back, on the main thread. A radio's state is a number: the
- * position of its value in the core's `Radio`, which is unknown, unsupported, unauthorized, off, on.
+ * position of its value in the core's `Radio`, which is unknown, unsupported, unauthorized, off,
+ * on.
  */
+@Suppress("TooManyFunctions") // One for each thing the core can ask of a radio or a sensor.
 interface IosRadios {
     /**
      * Creates the radios' owners. This is what makes iOS ask the person for Bluetooth, so it is
@@ -61,6 +63,7 @@ interface IosRadios {
 }
 
 /** Where the Swift side sends what the radios and sensors report. */
+@Suppress("TooManyFunctions") // One for each thing a radio or a sensor can report.
 class IosRadioSink internal constructor(private val platform: IosLabPlatform) {
     fun bluetoothChanged(state: Int) = platform.report(LabEvent.BluetoothChanged(radio(state)))
 
