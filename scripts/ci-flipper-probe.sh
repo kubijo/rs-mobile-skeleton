@@ -4,30 +4,29 @@
 set -uo pipefail
 
 home="$PWD/.tmp/ufbt"
+toolchain="https://update.flipperzero.one/builds/toolchain/gcc-arm-none-eabi-12.3-x86_64-linux-flipper-39.tar.gz"
 
 echo "== state"
-cat "$home/ufbt_state.json" 2>/dev/null || true
+cat "$home/current/ufbt_state.json"
 echo
-echo "== directories"
-ls -la "$home" "$home/download" "$home/toolchain" 2>/dev/null || true
-ls -la "$home"/toolchain/* 2>/dev/null | head -n 40 || true
-echo "== downloads"
-for file in "$home"/download/*; do
-    [ -f "$file" ] || continue
-    echo "$(nix hash file --sri "$file")  $(stat -c %s "$file")  $file"
-done
-echo "== toolchain scripts"
-ls -la "$home/current/scripts/toolchain" 2>/dev/null || true
-grep -n -E 'URL|VERSION|flipper|curl|wget|sha|\.tar' "$home"/current/scripts/toolchain/*.sh 2>/dev/null | cut -c1-220 || true
-echo "== toolchain version"
-cat "$home"/toolchain/*/VERSION 2>/dev/null || true
-echo "== sdk layout"
-ls "$home/current" 2>/dev/null || true
-cat "$home/current/sdk.opts" 2>/dev/null | head -n 20 || true
-echo "== linked libraries the toolchain's programs want"
-for program in "$home"/toolchain/*/bin/arm-none-eabi-gcc "$home"/toolchain/*/bin/python3 "$home"/toolchain/*/bin/scons; do
-    [ -e "$program" ] || continue
-    echo "-- $program"
-    file -L "$program" | cut -c1-200
-    ldd "$program" 2>/dev/null | head -n 30 || true
-done
+echo "== index"
+curl -sSL https://up.unleashedflip.com/directory.json | tr ',' '\n' | grep -n -i -E 'sdk|"version"|"id"' | head -n 40
+echo "== sdk"
+sha256sum "$home"/download/*
+echo "== toolchain"
+curl -sSL -o /tmp/toolchain.tar.gz "$toolchain"
+ls -la /tmp/toolchain.tar.gz
+sha256sum /tmp/toolchain.tar.gz
+tar tzf /tmp/toolchain.tar.gz | head -n 5
+echo "== toolchain programs"
+ls "$home/toolchain/x86_64-linux/bin" | tr '\n' ' '
+echo
+echo "== what they link against"
+for program in "$home"/toolchain/x86_64-linux/bin/*; do
+    if file -L "$program" | grep -q 'dynamically linked'; then
+        echo "-- $(basename "$program"): $(ldd "$program" 2>/dev/null | awk '{print $1}' | tr '\n' ' ')"
+    fi
+done | sort -u -t: -k2 | head -n 40
+echo "== scripts with an interpreter line"
+head -n 1 "$home"/toolchain/x86_64-linux/bin/scons "$home"/current/scripts/ufbt/SConstruct 2>/dev/null | head -n 8
+grep -n 'python\|PYTHON' "$home/current/scripts/toolchain/fbtenv.sh" | cut -c1-200 | head -n 20
