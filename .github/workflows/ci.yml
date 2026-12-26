@@ -58,7 +58,11 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+      # Twice out of twice with the cache on, the emulator dropped off adb as the app first started,
+      # and again on the retry. Without it that had not happened, so this job goes without.
       - uses: ./.github/actions/nix
+        with:
+          cache: false
       - run: nix develop --command just android build
       - run: nix develop --command just android lint
       # The shared view on the desktop JVM, calling the Rust core through the bindings.
