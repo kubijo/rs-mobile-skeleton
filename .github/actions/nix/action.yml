@@ -1,0 +1,16 @@
+name: Cached Nix
+description: Install Nix, and keep what it builds in the repository's GitHub Actions cache for the next run.
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@v31
+      with:
+        extra_nix_config: |
+          experimental-features = nix-command flakes
+    # A runner starts with an empty store. This serves what earlier runs built, and stores what this
+    # one builds when the job ends. Nothing leaves GitHub: no outside cache, no reporting.
+    - uses: DeterminateSystems/magic-nix-cache-action@v15
+      with:
+        use-gha-cache: enabled
+        use-flakehub: disabled
+        diagnostic-endpoint: ""

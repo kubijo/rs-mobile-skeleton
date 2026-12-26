@@ -12,10 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
       # Every tracked file is formatted and linted, or named in the flake with the reason it is not.
       - run: nix run .#coverage -- --check
       # Runs the flake's `checks`: formatting (`repofmt --fail-on-change`) + repo lint (`repochk`).
@@ -29,10 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
       # The recipe listing is itself a recipe, so it is worth knowing it runs.
       - run: nix develop .#lean --command just
       - run: nix develop .#lean --command just dev clippy
@@ -47,10 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
       # The reader, against a phone inside the program: no radio, but every step of both exchanges.
       - run: nix build .#lab-harness
       - run: nix develop .#flipper --command just lab bridge
@@ -67,10 +58,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
       - run: nix develop --command just android build
       - run: nix develop --command just android lint
       # The shared view on the desktop JVM, calling the Rust core through the bindings.
@@ -105,10 +93,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
       - run: nix develop .#lean --command just ios build
       # The app as built for the simulator: unzip it and drop it on a running one to try it.
       # A build for a phone would have to be signed, and this job has no identity to sign with.

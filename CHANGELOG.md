@@ -46,6 +46,7 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
 - On an Apple Silicon Mac, the LLVM and `libffi` that Kotlin's compiler for iOS downloads for itself are fetched by hash
   and handed to it.
 - CI uploads the app as built for the iOS simulator, beside the Android debug APK.
+- CI keeps what Nix builds in the repository's GitHub Actions cache, so a job starts from the last run's store.
 
 ### Changed
 
