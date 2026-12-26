@@ -74,9 +74,10 @@ kotlin {
 // The glyphs are rendered by Nix from `assets/tabs`, once for every platform. What Nix builds is
 // read-only, and Compose's own copying keeps a file's permissions and then cannot replace it, so
 // they are copied once here into files Gradle may overwrite.
+val renderedGlyphs: File = inputs.resolve("composeResources")
 val glyphs =
     tasks.register<Sync>("glyphs") {
-        from(inputs.resolve("composeResources"))
+        from(renderedGlyphs)
         into(layout.buildDirectory.dir("glyphs"))
         filePermissions { unix("rw-r--r--") }
         dirPermissions { unix("rwxr-xr-x") }
