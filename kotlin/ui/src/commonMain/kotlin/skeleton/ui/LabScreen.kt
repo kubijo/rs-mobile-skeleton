@@ -9,14 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -107,24 +103,10 @@ private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** One control with a segment per trigger, so the three always share the width they are given. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Triggers(chosen: Trigger, onChoose: (Trigger) -> Unit) {
     Text("Connect:")
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        Trigger.entries.forEachIndexed { index, trigger ->
-            SegmentedButton(
-                selected = trigger == chosen,
-                onClick = { onChoose(trigger) },
-                shape = SegmentedButtonDefaults.itemShape(index, Trigger.entries.size),
-                // The fill already marks the chosen one; a tick would take the label's room.
-                icon = {},
-            ) {
-                Text(trigger.words(), maxLines = 1)
-            }
-        }
-    }
+    Segments(Trigger.entries, chosen, { it.words() }, onChoose)
 }
 
 @Composable

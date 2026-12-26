@@ -1847,6 +1847,8 @@ version = "0.0.0"
 dependencies = [
  "app-config",
  "lab-protocol",
+ "serde",
+ "serde_json",
  "uniffi",
 ]
 

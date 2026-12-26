@@ -6,10 +6,15 @@
 
 mod lab;
 mod machine;
+mod settings;
 mod shell;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+pub use settings::{
+    Settings, SettingsEffect, SettingsEvent, SettingsMachine, SettingsStep, Theme,
+    VERSION as SETTINGS_VERSION,
+};
 pub use shell::{BarStyle, Screen, ShellMachine, TabItem, bar_style};
 
 pub use lab::{
@@ -112,6 +117,42 @@ impl Shell {
 
 impl Shell {
     fn frame(&self) -> MutexGuard<'_, ShellMachine> {
+        self.machine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The person's settings, held by whatever shows and keeps them.
+#[derive(Debug, uniffi::Object)]
+pub struct Preferences {
+    machine: Mutex<SettingsMachine>,
+}
+
+#[uniffi::export]
+impl Preferences {
+    /// `stored` is the text the platform kept the last time it was asked to, if it has any.
+    #[uniffi::constructor]
+    #[must_use]
+    // The bindings hand strings over by value.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn new(stored: Option<String>) -> Arc<Self> {
+        Arc::new(Self {
+            machine: Mutex::new(SettingsMachine::open(stored.as_deref())),
+        })
+    }
+
+    /// The first step, to be taken once when the app starts.
+    pub fn start(&self) -> SettingsStep {
+        self.machine().start()
+    }
+
+    /// Applies `event`. The caller shows the returned settings and performs the returned effects.
+    pub fn handle(&self, event: SettingsEvent) -> SettingsStep {
+        self.machine().handle(event)
+    }
+}
+
+impl Preferences {
+    fn machine(&self) -> MutexGuard<'_, SettingsMachine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

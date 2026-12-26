@@ -73,6 +73,8 @@ jobs:
             experimental-features = nix-command flakes
       - run: nix develop --command just android build
       - run: nix develop --command just android lint
+      # The shared view on the desktop JVM, calling the Rust core through the bindings.
+      - run: nix develop --command just dev desktop
       - uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk
@@ -95,6 +97,29 @@ jobs:
         run: scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
+  # Temporary: regenerates each operating system's Gradle lock and prints it.
+  lock-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - run: nix develop .#lean --command just dev lock
+      - run: scripts/ci-print-lock.sh kotlin/gradle.linux.lock
+  lock-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # Temporary: the two downloads' hashes, from the mismatch Nix reports.
+      - run: nix build --keep-going .#konan-llvm .#konan-libffi || true
+      - run: nix develop .#lean --command just dev lock
+      - run: scripts/ci-print-lock.sh kotlin/gradle.darwin.lock
   ios:
     # Xcode comes with the runner; everything else comes from the flake, as on a developer's Mac.
     runs-on: macos-latest
@@ -108,6 +133,13 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - run: nix develop .#lean --command just ios build
+      # The app as built for the simulator: unzip it and drop it on a running one to try it.
+      # A build for a phone would have to be signed, and this job has no identity to sign with.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-app
+          path: .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app
+          if-no-files-found: error
       # The app, started on a simulator and walked through everything it does, on video.
       - run: nix develop .#lean --command just ios ui
       - if: ${{ !cancelled() }}

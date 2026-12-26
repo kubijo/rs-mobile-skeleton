@@ -265,10 +265,15 @@
               buildPhaseCargoCommand = "cargoWithProfile build --locked --package skeleton-core";
               doInstallCargoArtifacts = false;
               installPhaseCommand = ''
+                library=target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}
                 ${oxiktBindgen}/bin/uniffi-bindgen-kotlin-multiplatform \
-                  --library target/debug/libskeleton_core${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
+                  --library "$library" \
                   --package-name skeleton.core \
                   --out-dir "$out"
+                # The library the bindings were read from, for this machine: what the desktop
+                # tests load.
+                mkdir -p $out/host
+                cp "$library" $out/host/
               '';
             }
           );
@@ -318,10 +323,13 @@
           '';
 
           # What the shared view's build is handed on every platform: the core's `bindings/` and
-          # the `glyphs/` as Kotlin, and `app.toml` as `app.properties`.
+          # the `glyphs/` as Kotlin, `app.toml` as `app.properties`, and in `host/` the core as a
+          # library for the machine doing the build, which the desktop tests load.
           sharedInputs = pkgs.runCommand "skeleton-shared-inputs" { } ''
             mkdir -p $out
             cp -r ${bindings} $out/bindings
+            chmod -R u+w $out/bindings
+            mv $out/bindings/host $out/host
             cp -r ${tabGlyphsKotlin} $out/glyphs
             cp ${appConfig}/app.properties $out/
           '';
@@ -512,11 +520,32 @@
             meta.mainProgram = "gh-pr-artifact";
           };
 
-          # Every library and plugin the Android build resolves, fetched by Nix from
-          # `kotlin/gradle.lock`. `just dev lock` adds to that file.
+          # Every library and plugin the Gradle build resolves, fetched by Nix from a lock.
+          # There is one per operating system, because each resolves what the other cannot:
+          # Linux the Android app and the desktop, a Mac the iOS framework and its compiler.
+          # `just dev lock` rewrites the one for the machine it runs on.
           gradleRepo = gradle2nix.builders.${system}.buildMavenRepo {
-            lockFile = ./kotlin/gradle.lock;
+            lockFile =
+              if pkgs.stdenv.hostPlatform.isDarwin then
+                ./kotlin/gradle.darwin.lock
+              else
+                ./kotlin/gradle.linux.lock;
           };
+
+          # What Kotlin's compiler for iOS downloads for itself the first time it runs, fetched
+          # here by hash instead. Both belong to the compiler's version: when Kotlin moves in
+          # `kotlin/gradle/libs.versions.toml`, its first run names the new pair.
+          konanDependencies = {
+            "llvm-21-aarch64-macos-essentials-97" = pkgs.fetchurl {
+              url = "https://download.jetbrains.com/kotlin/native/resources/llvm/21-aarch64-macos/llvm-21-aarch64-macos-essentials-97.tar.gz";
+              hash = lib.fakeHash;
+            };
+            "libffi-3.3-1-macos-arm64" = pkgs.fetchurl {
+              url = "https://download.jetbrains.com/kotlin/native/libffi-3.3-1-macos-arm64.tar.gz";
+              hash = lib.fakeHash;
+            };
+          };
+          konanPinned = system == "aarch64-darwin";
           # Gradle that sees that repository and nothing else: offline, with every repository
           # the build names pointed at the store.
           gradle = pkgs.writeShellScriptBin "gradle" ''
@@ -742,12 +771,8 @@
                     rustToolchain
                   ]
                   ++ lib.optional (hasAndroid && android) gradle
-                  # Adds to `kotlin/gradle.lock`, which is the one time Gradle goes online.
-                  # `jq` folds what one operating system resolved into what the other already had.
-                  ++ lib.optionals lock [
-                    gradle2nix.packages.${system}.gradle2nix
-                    pkgs.jq
-                  ]
+                  # Rewrites this operating system's Gradle lock, which is the one time Gradle goes online.
+                  ++ lib.optional lock gradle2nix.packages.${system}.gradle2nix
                   # Generates the Xcode project, and reads the list of connected iPhones for
                   # `just ios device`. Xcode itself is the one tool Nix cannot provide.
                   ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
@@ -798,7 +823,11 @@
             gh-pr-artifact = ghPrArtifact;
           }
           // lib.optionalAttrs hasAndroid { android-inputs = androidInputs; }
-          // lib.optionalAttrs flipperPinned { lab-bridge = labBridge; };
+          // lib.optionalAttrs flipperPinned { lab-bridge = labBridge; }
+          // lib.optionalAttrs konanPinned {
+            konan-llvm = konanDependencies."llvm-21-aarch64-macos-essentials-97";
+            konan-libffi = konanDependencies."libffi-3.3-1-macos-arm64";
+          };
 
           devShells = {
             default = shellFor { };

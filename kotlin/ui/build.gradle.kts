@@ -1,5 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -44,14 +43,11 @@ kotlin {
 
     // iOS, wherever Nix has built the core for it: `just ios inputs`, on a Mac.
     if (iosInputs.isDirectory) {
-        // One framework for the phone and the simulator, which is what Xcode links.
-        val framework = XCFramework("SkeletonUI")
         listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
             target.binaries.framework {
                 baseName = "SkeletonUI"
                 // Linked into the app like any library, so there is nothing to embed or sign.
                 isStatic = true
-                framework.add(this)
             }
             // The core's C declarations and its static library, as Nix describes them for this
             // target. The generated bindings look for them under this package name.
@@ -99,5 +95,11 @@ kotlin {
             kotlin.srcDir(bindings.resolve("jvmMain/kotlin"))
             dependencies { implementation(libs.jna) }
         }
+        jvmTest { dependencies { implementation(kotlin("test")) } }
     }
 }
+
+// The desktop tests call the Rust core, built by Nix for the machine running them.
+val hostLibraries: File = inputs.resolve("host")
+
+tasks.withType<Test>().configureEach { systemProperty("jna.library.path", hostLibraries.path) }

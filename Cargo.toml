@@ -18,6 +18,8 @@ repository = "https://github.com/kubijo/rs-mobile-skeleton"
 uniffi = "=0.32.0"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
+# The settings, as the text a device keeps.
+serde_json = "1"
 # The lab protocol's keyed hash.
 hmac = "0.12"
 sha2 = "0.10"

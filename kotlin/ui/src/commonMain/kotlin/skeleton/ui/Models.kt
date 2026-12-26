@@ -32,11 +32,12 @@ import skeleton.core.barStyle
  * A platform makes one of these and hands it to [App]. It outlives any one screen, so turning the
  * phone or leaving and returning does not reset the lock or the lab.
  */
-class AppState(platform: LabPlatform, lab: Lab = Lab()) {
+class AppState(platform: LabPlatform, store: SettingsStore, lab: Lab = Lab()) {
     // Everything runs on the main thread, so events reach the core one at a time and in order.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val shell = ShellModel()
+    val settings = SettingsModel(store)
     val key = KeyModel(scope)
     val lab = LabModel(lab, platform)
 
@@ -44,6 +45,7 @@ class AppState(platform: LabPlatform, lab: Lab = Lab()) {
         scope.cancel()
         key.close()
         lab.close()
+        settings.close()
         shell.close()
     }
 }

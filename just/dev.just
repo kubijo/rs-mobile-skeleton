@@ -52,9 +52,14 @@ outdated *args:
 upgrade-nix *args:
     @nix flake update {{ args }}
 
-# Add to `kotlin/gradle.lock` what Gradle resolves on this machine, after changing a library or
-# plugin version. Linux resolves the Android app and the desktop, a Mac the iOS framework, so a
-# change to either wants this run on both. Needs the network.
+# Run the shared view's desktop tests, which call the Rust core through the generated bindings.
+desktop:
+    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }} inputs
+    @just in-shell gradle --project-dir kotlin --no-daemon :ui:jvmTest
+
+# Rewrite this operating system's Gradle lock, after changing a library or plugin version. Linux
+# resolves the Android app and the desktop into one file, a Mac the iOS framework into another, so
+# a change to what both use wants this run on both. Needs the network.
 lock:
     @just {{ if os() == 'macos' { 'ios' } else { 'android' } }} inputs
     @nix develop .#gradle-lock --command scripts/gradle-lock.sh

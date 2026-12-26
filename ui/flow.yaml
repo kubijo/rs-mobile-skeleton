@@ -30,16 +30,29 @@ appId: ${APP_ID}
     timeout: 10000
 - assertVisible: "Unlocks: 2"
 
-# The bar of tabs is the same on both platforms, down to its titles.
+# The bar of tabs switches screens.
 - tapOn: About
 - assertVisible: About this app
+- assertVisible: "Appearance: Auto"
 - takeScreenshot: 3-about
+
+# A setting is applied at once.
+- tapOn: Dark
+- assertVisible: "Appearance: Dark"
+- takeScreenshot: 4-about-dark
 - tapOn: Key
 - assertVisible: "Unlocks: 2"
 
 - stopRecording
 
+# The setting was kept: the app, stopped and started again, comes back dark.
+- launchApp
+- assertVisible: Locked
+- takeScreenshot: 5-key-dark
+- tapOn: About
+- assertVisible: "Appearance: Dark"
+
 # The lab's tab comes last and is only looked at: opening it can make iOS ask for Bluetooth, and
 # a walk has nobody to answer.
 - tapOn: Lab
-- takeScreenshot: 4-lab
+- takeScreenshot: 6-lab-dark

@@ -42,12 +42,13 @@ inputs:
 
 # The shared view, with the Rust core inside it, as the one framework Xcode links.
 # Kotlin's compiler for iOS works through Xcode's own tools, so this step is outside Nix.
+# `slices` is `simulator`, or `all` to link it for the phone as well, which takes as long again.
 [private]
-framework: toolchain inputs
-    @nix develop --command scripts/ios-framework.sh {{ generated }}/SkeletonUI.xcframework
+framework slices='simulator': toolchain inputs
+    @nix develop --command scripts/ios-framework.sh {{ slices }} {{ generated }}/SkeletonUI.xcframework
 
 # Generate the Xcode project from `ios/project.yml` and `app.toml`.
-project: config icon framework
+project slices='simulator': config icon (framework slices)
     @just in-shell xcodegen generate --spec ios/project.yml
 
 # Build the app for the simulator, unsigned.
@@ -74,7 +75,7 @@ run: build
 # Sign the app and put it on the iPhone plugged into this Mac. Each thing that can be in the way
 # (no signing team, no paired phone, Developer Mode, an untrusted developer) stops it with what
 # to do next. Never run against a real phone: see `scripts/ios-device.sh`.
-device: project
+device: (project 'all')
     #!/usr/bin/env bash
     set -euo pipefail
     id="$(just dev config app.id)"
