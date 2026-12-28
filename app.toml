@@ -1,0 +1,43 @@
+# The one source for what the platforms share.
+# Nothing here is restated anywhere else.
+
+[app]
+name = "Skeleton"
+# The iOS bundle identifier and the Android application ID.
+# No store accepts `com.example`, so a real app needs its own.
+id = "com.kubijo.skeleton"
+# The version users see.
+version = "0.1.0"
+# Counts up with every build handed to a device or a store.
+build = 1
+
+[android]
+# The oldest Android the app installs on.
+# Not below 26: the generated Kotlin bindings use java.time.
+min_sdk = 26
+# The Android whose behaviour the app is written for.
+target_sdk = 36
+# The Android whose APIs the app is compiled against,
+# and its minor release. Compose Multiplatform sets the floor.
+compile_sdk = 37
+compile_sdk_minor = 1
+build_tools = "36.0.0"
+# Links the Rust core and strips the native libraries.
+ndk = "30.0.16248370"
+
+[ios]
+# The oldest iOS the app installs on.
+deployment_target = "17.0"
+# The ID of the Apple developer team that signs device builds.
+# Empty builds unsigned, for the simulator.
+development_team = "6F57J2C24V"
+# Sign in the entitlement for playing an NFC card.
+# Without Apple's grant for it, signing fails.
+card_emulation = false
+# As `major` or `major.minor`. The build refuses any other.
+xcode = "26"
+
+[icon]
+# Square, and opaque edge to edge:
+# each platform cuts its own shape out of it.
+source = "assets/icon.svg"
