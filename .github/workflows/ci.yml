@@ -1,0 +1,134 @@
+name: CI
+on:
+  # A branch is built through its pull request; its pushes too would run everything twice.
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+        with:
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix run .#coverage -- --check
+      - run: nix flake check -L
+      # The check only names the files a formatter would change; this shows the change.
+      - if: failure()
+        run: nix fmt
+      - if: failure()
+        run: git diff
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+        with:
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      # The recipe listing is itself a recipe.
+      - run: nix develop .#lean --command just
+      - run: nix develop .#lean --command just dev lint-rust
+      - run: nix develop .#lean --command just dev test-rust
+      - run: nix develop .#lean --command just dev bindings
+      # The iOS core needs nothing of Apple's, and this runs on every pull request.
+      - run: nix develop .#lean --command just ios inputs
+  bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+        with:
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build .#lab-harness
+      - run: nix develop .#flipper --command just lab build-flipper
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lab-bridge
+          path: .tmp/lab-bridge/*.fap
+          if-no-files-found: error
+      - run: nix develop .#lean --command just lab build-stella
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stella-bridge
+          path: .tmp/stella-bridge/*
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    # For posting the recorded walk to the pull request.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+        with:
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix develop --command just android build
+      - run: nix develop --command just android lint
+      - run: nix develop --command just dev test-screens
+      - id: app
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-debug-apk
+          path: apps/android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - run: infra/scripts/ci-enable-kvm.sh
+      - run: nix develop --command just android test-ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-ui
+          path: |
+            .tmp/ui/android
+            .tmp/android/emulator.log
+          include-hidden-files: true
+          if-no-files-found: warn
+      # A pull request from a fork gets a token that may not write.
+      - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: infra/scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ steps.app.outputs.artifact-url }}
+  ios:
+    runs-on: macos-latest
+    # Waiting for a Mac and running the job can take three quarters of an hour,
+    # so a pull request gets it only with the label `ios`.
+    if: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ios') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix
+        with:
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix develop .#lean --command just ios build
+      # Unzipped, it can be dropped on a running simulator.
+      - id: app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-app
+          path: .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app
+          if-no-files-found: error
+      - run: nix develop .#lean --command just ios test-ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-ui
+          path: .tmp/ui/ios
+          include-hidden-files: true
+          if-no-files-found: warn
+      - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: infra/scripts/ci-publish-ui.sh ios ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ steps.app.outputs.artifact-url }}

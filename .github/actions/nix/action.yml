@@ -1,0 +1,26 @@
+name: Cached Nix
+description: Install Nix, and share what it builds with later runs through a Cachix binary cache.
+inputs:
+  cachix-name:
+    description: The Cachix cache to pull from and push to. Empty means no cache at all.
+    default: ""
+  cachix-token:
+    description: The token for pushing to that cache. Without it the run only pulls.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@v31
+      with:
+        # A cache can fail halfway through a path. With `fallback` Nix then builds it.
+        extra_nix_config: |
+          experimental-features = nix-command flakes
+          fallback = true
+    - if: ${{ inputs.cachix-name != '' }}
+      uses: cachix/cachix-action@v18
+      with:
+        name: ${{ inputs.cachix-name }}
+        authToken: ${{ inputs.cachix-token }}
+        # Archives, sources and the Android SDK download as fast from where they came from.
+        pushFilter: >-
+          (\.tar\.(gz|xz|bz2)$|\.zip$|\.whl$|-source$|androidsdk|android-sdk|system-image|emulator|ndk-|platform-tools|build-tools|platforms-|cmdline-tools)
