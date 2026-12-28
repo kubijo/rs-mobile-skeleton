@@ -1,0 +1,18 @@
+[project]
+name = "skeleton-scripts"
+version = "0.1.0"
+description = "The Python behind this repository's `just` recipes"
+requires-python = ">=3.14,<3.15"
+dependencies = ["tyro>=1.0.17"]
+
+[tool.uv]
+# The scripts run from the repository and are never installed.
+package = false
+
+[tool.basedpyright]
+typeCheckingMode = "all"
+failOnWarnings = true
+enableTypeIgnoreComments = false
+pythonVersion = "3.14"
+pythonPlatform = "All"
+include = ["infra/scripts"]

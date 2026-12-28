@@ -1,0 +1,47 @@
+# Agent instructions
+
+## Layout
+
+- Keep agent entry points (`AGENTS.md`, `CLAUDE.md`) as relative symlinks to this file.
+- `app.toml` is the one source for the app's name, identifier, version and platform levels. Never restate one of its
+  values; add it there and derive it.
+- `crates/core` holds all state and logic and does no I/O. It takes events and returns the effects it wants performed.
+- `apps/ui` holds every screen. A platform adds only what cannot be shared, behind an interface that module declares.
+- Generated files (bindings, native libraries, Xcode projects, derived config) are never committed. Put disposable
+  output under `.tmp/`.
+
+## Types
+
+- A value with a meaning of its own gets a type of its own: a length, an angle, a signal strength, an identifier, a key,
+  a colour. The test: if another value of the same raw type could stand in its place by mistake, the compiler has to
+  refuse it. A plain count, or text that is only shown, may stay raw.
+- Use a type that exists, such as `Duration`, before writing one.
+- Name the unit in the type's constructors and accessors, and give it only the operations that make sense for it.
+- Convert to and from raw values only at the edge: a platform's API, a file, a wire format.
+- Keep the type across the bindings with `uniffi::custom_type!` and `crates/core/uniffi.toml`, as the platform's own
+  where it has one. `Colour`, which is Compose's `Color` in Kotlin, is the pattern.
+- Only `Swatch` holds literal colours. `Theme` takes or mixes each from it and names it by purpose, and views use
+  `LocalTheme`. If a colour is missing, add a purpose.
+
+## Tooling
+
+- Every tool comes from the flake. Do not assume one is installed on the host.
+- Formatting and linting go through `nix-tools`. Every file type is claimed in `infra/nix/project.nix`, or excluded
+  there with a reason.
+- Pin the Rust toolchain to a version in `rust-toolchain.toml`, never to `stable`.
+- In each Nix module, inherit builtin names once at the top with `inherit (builtins)` and use them throughout.
+
+## Shell commands and scripts
+
+- Never create or modify files, tests included, with heredocs, multiline `python -c` or `bash -c`, or piped inline
+  scripts.
+- Prefer existing commands and `just` recipes.
+- Give each `just` recipe exactly one comment line, because `just --list` shows only the last one.
+- Write a script with real logic in typed Python, with `tyro` for its options. Its dependencies go in `pyproject.toml`.
+- Before a long-running or heavy command, show it and wait for the user to choose who runs it. Silence is not approval.
+- Do not commit or push unless explicitly requested.
+- Keep CI YAML declarative. Put orchestration and branching in `just` recipes; pass parameters from the workflow.
+
+## Documentation
+
+- Markdown tables must fit within 120 source columns, including padding and pipe characters.

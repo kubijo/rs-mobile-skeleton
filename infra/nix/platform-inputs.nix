@@ -1,0 +1,143 @@
+# What the Gradle and Xcode builds
+# are handed rather than make.
+{
+  lib,
+  pkgs,
+  app,
+  android,
+  rust,
+}:
+let
+  inherit (builtins) replaceStrings toString;
+  inherit (lib) concatStrings mapAttrsToList;
+
+  icon = ../../. + "/${app.icon.source}";
+  # The launcher icon's one layer
+  # at each screen density, in pixels.
+  androidIconSizes = {
+    mdpi = 108;
+    hdpi = 162;
+    xhdpi = 216;
+    xxhdpi = 324;
+    xxxhdpi = 432;
+  };
+
+  # Android's name for each CPU, and Rust's.
+  androidTargets = {
+    "arm64-v8a" = "aarch64-linux-android";
+    "x86_64" = "x86_64-linux-android";
+  };
+  androidLinker =
+    target:
+    let
+      host = if pkgs.stdenv.hostPlatform.isDarwin then "darwin-x86_64" else "linux-x86_64";
+      sdk = android.sdkFor { emulator = false; };
+      clang = "${sdk.home}/ndk-bundle/toolchains/llvm/prebuilt/${host}/bin/clang";
+    in
+    pkgs.writeShellScript "android-linker-${target}" ''
+      exec ${clang} --target=${target}${toString app.android.min_sdk} -Wl,-z,max-page-size=16384 "$@"
+    '';
+  androidCoreFor =
+    target:
+    rust.coreFor {
+      inherit target;
+      crateType = "cdylib";
+      extension = "so";
+      env."CARGO_TARGET_${lib.toUpper (replaceStrings [ "-" ] [ "_" ] target)}_LINKER" =
+        androidLinker target;
+    };
+
+  # Kotlin's name for each iOS target, and Rust's.
+  iosTargets = {
+    iosArm64 = "aarch64-apple-ios";
+    iosSimulatorArm64 = "aarch64-apple-ios-sim";
+  };
+  iosCoreFor =
+    target:
+    rust.coreFor {
+      inherit target;
+      crateType = "staticlib";
+      extension = "a";
+    };
+
+  tabGlyphs = pkgs.runCommand "skeleton-tab-glyphs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    mkdir -p $out/commonMain/kotlin/skeleton/ui
+    python3 ${../scripts/glyphs-to-kotlin.py} ${../../assets/tabs} \
+      > $out/commonMain/kotlin/skeleton/ui/TabGlyphData.kt
+  '';
+
+  # `bindings/`, the tab `glyphs/` as Kotlin, `app.properties`,
+  # and in `host/` the core as this machine's own library.
+  shared = pkgs.runCommand "skeleton-shared-inputs" { } ''
+    mkdir -p $out
+    cp -r ${rust.bindings} $out/bindings
+    chmod -R u+w $out/bindings
+    mv $out/bindings/host $out/host
+    cp -r ${tabGlyphs} $out/glyphs
+    cp ${rust.config}/app.properties $out/
+  '';
+
+  # `jniLibs/CPU/libskeleton_core.so`, and `res/`
+  # with the icon and the card service's description.
+  forAndroid = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
+    concatStrings (
+      mapAttrsToList (abi: target: ''
+        mkdir -p $out/jniLibs/${abi}
+        cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
+      '') androidTargets
+      ++ mapAttrsToList (
+        density: size:
+        let
+          pixels = toString size;
+        in
+        ''
+          mkdir -p $out/res/mipmap-${density}
+          resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
+        ''
+      ) androidIconSizes
+    )
+    + ''
+      application=$(sed -n 's/^application=//p' ${rust.labIdentifiers})
+      mkdir -p $out/res/xml
+      sed "s/@APPLICATION@/$application/" ${../../apps/android/lab-card.xml} > $out/res/xml/lab_card.xml
+    ''
+  );
+
+  # The core as a static library per target, `kotlin/`
+  # with how to call and link each, `icon.png` at
+  # the one size Xcode scales from, and `App.xcconfig`.
+  #
+  # A static library is not linked, so this needs
+  # nothing of Apple's and builds on Linux too.
+  forIos = pkgs.runCommand "skeleton-ios-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
+    ''
+      mkdir -p $out/kotlin
+      cp -r ${rust.bindings}/nativeInterop/cinterop/headers $out/kotlin/headers
+    ''
+    + concatStrings (
+      mapAttrsToList (kotlinTarget: target: ''
+        mkdir -p $out/${target}
+        cp ${iosCoreFor target}/lib/libskeleton_core.a $out/${target}/
+        {
+          echo "staticLibraries = libskeleton_core.a"
+          echo "libraryPaths = $out/${target}"
+          echo "headers = $out/kotlin/headers/skeleton_core/skeleton_core.h $out/kotlin/headers/common/common.h"
+          echo "compilerOpts = -I$out/kotlin/headers"
+        } > $out/kotlin/${kotlinTarget}.def
+      '') iosTargets
+    )
+    + ''
+      cp ${rust.config}/App.xcconfig $out/
+      chmod u+w $out/App.xcconfig
+      echo "LAB_APPLICATION = $(sed -n 's/^application=//p' ${rust.labIdentifiers})" >> $out/App.xcconfig
+      resvg --width 1024 --height 1024 ${icon} $out/icon.png
+    ''
+  );
+in
+{
+  packages = {
+    shared-inputs = shared;
+    ios-inputs = forIos;
+  }
+  // lib.optionalAttrs android.supported { android-inputs = forAndroid; };
+}
