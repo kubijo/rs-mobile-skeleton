@@ -1,0 +1,56 @@
+# The Xcode project is generated from this file and `app.toml`.
+# A setting changed in Xcode itself is lost.
+name: App
+options:
+  createIntermediateGroups: true
+# `app.toml` as build settings.
+configFiles:
+  Debug: Generated/App.xcconfig
+  Release: Generated/App.xcconfig
+targets:
+  # The target's name is the code's, not the app's: users see `APP_NAME`.
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Assets.xcassets
+    dependencies:
+      # The shared view, with the Rust core inside.
+      - framework: Generated/SkeletonUI.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        MARKETING_VERSION: $(APP_VERSION)
+        CURRENT_PROJECT_VERSION: $(APP_BUILD)
+        IPHONEOS_DEPLOYMENT_TARGET: $(IOS_DEPLOYMENT_TARGET)
+        DEVELOPMENT_TEAM: $(IOS_DEVELOPMENT_TEAM)
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.0"
+        # The iPhone and the iPad.
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The core is built for Apple Silicon simulators only.
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
+        # Lets the view draw at 120 Hz where the screen can.
+        INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: true
+        # Compose draws with Skia, which is C++.
+        OTHER_LDFLAGS: -lc++
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The wireless lab scans for test readers and connects to them.
+        INFOPLIST_KEY_NSMotionUsageDescription: The wireless lab shows how the phone is moving.
+        INFOPLIST_KEY_NSNearbyInteractionUsageDescription: The wireless lab measures the distance to test readers.
+        # Resolves to one of the two that follow, as `app.toml` says.
+        CODE_SIGN_ENTITLEMENTS: $(ENTITLEMENTS_$(IOS_CARD_EMULATION))
+        ENTITLEMENTS_true: CardEmulation.entitlements
+        ENTITLEMENTS_false: ""
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+# Otherwise it only exists once Xcode has opened the project.
+schemes:
+  App:
+    build:
+      targets:
+        App: all
