@@ -7,7 +7,10 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
+import platform.Foundation.NSURL
 import platform.Foundation.create
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.posix.memcpy
 import skeleton.core.Acceleration
 import skeleton.core.Distance
@@ -185,7 +188,14 @@ internal class IosLabPlatform(private val radios: IosRadios) : LabPlatform {
 
     // iOS asks on its own, when the radios or the first ranging session start.
     // After a refusal only its Settings can change the answer.
-    override fun askForRadios() = Unit
+    override fun askForRadios() {
+        val settings = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+        UIApplication.sharedApplication.openURL(
+            settings,
+            options = emptyMap<Any?, Any>(),
+            completionHandler = null,
+        )
+    }
 
     override fun perform(effect: LabEffect) {
         when (effect) {

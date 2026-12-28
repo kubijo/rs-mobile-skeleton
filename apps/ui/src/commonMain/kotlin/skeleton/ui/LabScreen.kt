@@ -93,7 +93,11 @@ private fun Bluetooth(view: LabView, model: LabModel) {
         if (view.bluetooth == Radio.UNAUTHORIZED) {
             Button(onClick = model::askForRadios) { Text("Allow Bluetooth") }
         }
-        Toggle("Scan for readers", view.scanning) { model.send(LabEvent.ScanSwitched(it)) }
+        // Unknown is also what iOS reports while it is still asking for the permission.
+        val allowed = view.bluetooth != Radio.UNAUTHORIZED && view.bluetooth != Radio.UNKNOWN
+        Toggle("Scan for readers", view.scanning, enabled = allowed) {
+            model.send(LabEvent.ScanSwitched(it))
+        }
         Text("Connect:")
         Segments(Trigger.entries, view.trigger, { it.words() }) {
             model.send(LabEvent.TriggerChosen(it))

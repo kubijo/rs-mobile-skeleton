@@ -2,7 +2,11 @@
 #
 # Its build tool would download the compiler, the board's core
 # and the libraries. Here each is fetched by hash.
-{ lib, pkgs }:
+{
+  lib,
+  pkgs,
+  python,
+}:
 let
   # The one kind of machine the compiler is fetched for.
   pinned = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
@@ -68,6 +72,7 @@ in
     packages = [
       pkgs.just
       pkgs.coreutils
+      python.environment
       (pkgs.bossa-arduino or pkgs.bossa)
     ];
   };

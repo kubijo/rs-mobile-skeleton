@@ -127,8 +127,8 @@ static BleEventAckStatus lab_profile_on_event(void *event, void *context) {
     if (modified->attribute == DESCRIPTOR_OF(lab->chars[LabCharChallenge])) {
         /* The low bit says notifications are on. */
         bool on = modified->length > 0 && (modified->data[0] & 0x01);
-        if (on)
-            lab_profile_tell(lab, LabProfileEventSubscribed, NULL, 0);
+        lab_profile_tell(lab, on ? LabProfileEventSubscribed : LabProfileEventUnsubscribed, NULL,
+                         0);
         return BleEventAckFlowEnable;
     }
     if (modified->attribute == VALUE_OF(lab->chars[LabCharResponse])) {

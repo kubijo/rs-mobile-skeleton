@@ -16,7 +16,8 @@
   <uses-feature android:name="android.hardware.nfc.hce" android:required="false"/>
   <uses-feature android:name="android.hardware.uwb" android:required="false"/>
   <application android:label="${appName}" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <activity android:name=".MainActivity" android:exported="true">
+    <!-- Never two in use at once, as they would share one lab. -->
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>

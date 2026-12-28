@@ -53,9 +53,9 @@ test-ui:
     #!/usr/bin/env bash
     set -euo pipefail
     {{ ui-shell }} just android build
-    serial="$({{ ui-shell }} infra/scripts/android-emulator.sh)"
+    serial="$({{ ui-shell }} infra/scripts/android-emulator.py)"
     {{ ui-shell }} adb -s "$serial" install -r {{ apk }}
-    {{ ui-shell }} infra/scripts/ui-flow.sh android "$(just dev config app.id)" "$serial"
+    {{ ui-shell }} infra/scripts/ui-flow.py android "$(just dev config app.id)" --serial "$serial"
 
 # Remove what the build produced.
 clean:

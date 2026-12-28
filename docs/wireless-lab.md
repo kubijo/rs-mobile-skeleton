@@ -23,8 +23,9 @@ Each reader advertises a tag: four hexadecimal digits that come from its own dev
 Linux adapter's address. It is manufacturer data under 0xFFFF, the company identifier kept for testing, because beside
 the lab's service the Flipper's radio leaves room for a name of five letters at most. The app shows the tag after the
 name and knows a reader by it, so one that comes back at another address stays one entry. A reader the app has not heard
-for ten seconds, and is not connected to, leaves the list: after its first minute the Flipper advertises only every 1 to
-2.5 s, and a phone misses some of those.
+for ten seconds, and is not connected to, leaves the list. So a reader has to advertise several times a second: once a
+scan has run for five minutes, an Android tablet listened only a tenth of the time. The Flipper's firmware slows down to
+every 1 to 2.5 s after a minute, which was too rare for that tablet and an iPad, so the bridge starts over before then.
 
 Each line of the harness's log carries the seconds since it started, and each verdict says how long its round took after
 the challenge and, on a new connection, after connecting. The harness looks every 50 ms, so the times are no finer. Each
@@ -63,6 +64,10 @@ Both start with the same one.
 | --------- | ------------------ | -------------------------------------------------------------- |
 | Bluetooth | the client         | a notified challenge, a written response, a notified verdict   |
 | NFC       | a contactless card | command frames, after the reader selects the lab's application |
+
+An Android phone that is done switches off its notifications of challenges, and the Flipper or the Stella then closes
+the connection. Android itself may keep it open for seconds after the app has hung up, which would shut everyone else
+out: both serve one phone at a time. The Stella's library lets nobody in for another 1.5 s after a phone has left.
 
 ## The planned handshake
 
@@ -156,7 +161,7 @@ and the times are no finer than that. `just lab run-simulated --record PATH` tri
 ## What has been tried
 
 The protocol, the phone's state machine, the harness and its driver for the Stella are tested without radios, alone and
-against each other. With radios, one phone has been tried, a Pixel 9 Pro XL with Android 17:
+against each other. With radios, one phone and two tablets have been tried. The phone, a Pixel 9 Pro XL on Android 17:
 
 - **Bluetooth, through the Flipper:** the real key was granted and a forged one refused. A round took 1.4 seconds, from
   starting to connect to hanging up.
@@ -165,6 +170,18 @@ against each other. With radios, one phone has been tried, a Pixel 9 Pro XL with
 - **NFC, through the Flipper:** the same answers, each in under 0.3 seconds. Android shows a reader to Google Wallet
   first, which held the tap until it had a fingerprint. So the app asks for its own card to come first, which Android
   grants only while the app is on screen.
+- **Both at once, Bluetooth through an Intel AX210 and NFC through the Flipper:** a tap was granted in 0.2 seconds while
+  the phone stayed connected over Bluetooth.
+
+The tablets have neither NFC nor ultra-wideband, and were tried with the real key only, over the Flipper's Bluetooth:
+
+- **A Galaxy Tab S9 FE with Android 17** was granted 1 second after connecting, and had left 0.2 seconds later.
+- **An iPad Air (3rd generation) with iPadOS 26.7.5** was granted 1.5 to 1.7 seconds after connecting, and had left 0.2
+  seconds later. It also finds and connects to the reader again after its Bluetooth was off.
+- **One straight after the other:** the iPad connected 0.8 seconds after the Android tablet had left.
+
+The Android tablet was also left scanning for a Linux reader. Once Android had cut the scan back, it went at most four
+seconds without hearing the reader, measured over two minutes.
 
 **No iPhone, no Stella and no ultra-wideband has been tried.** Where to look first:
 

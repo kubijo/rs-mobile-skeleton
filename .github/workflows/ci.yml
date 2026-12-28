@@ -93,7 +93,7 @@ jobs:
           if-no-files-found: warn
       # A pull request from a fork gets a token that may not write.
       - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
-        run: infra/scripts/ci-publish-ui.sh android ${{ github.event.pull_request.number }}
+        run: nix develop .#lean --command infra/scripts/ci-publish-ui.py android ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
           APP_URL: ${{ steps.app.outputs.artifact-url }}
@@ -128,7 +128,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
       - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
-        run: infra/scripts/ci-publish-ui.sh ios ${{ github.event.pull_request.number }}
+        run: nix develop .#lean --command infra/scripts/ci-publish-ui.py ios ${{ github.event.pull_request.number }}
         env:
           GH_TOKEN: ${{ github.token }}
           APP_URL: ${{ steps.app.outputs.artifact-url }}

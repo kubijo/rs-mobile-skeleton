@@ -110,7 +110,7 @@ def main() -> None:
         target = ask(devices)
     if target == EMULATOR:
         # Its shell is a large download, so only asking for the emulator enters it.
-        os.execvp('nix', ['nix', 'develop', '.#android-ui', '--command', 'infra/scripts/android-emulator.sh'])
+        os.execvp('nix', ['nix', 'develop', '.#android-ui', '--command', 'infra/scripts/android-emulator.py'])
     if not any(device.usable and device.serial == target for device in devices):
         sys.exit(refusal(f'`{target}` is not a device that can be used.', devices))
     print(target)

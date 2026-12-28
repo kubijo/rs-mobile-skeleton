@@ -27,6 +27,9 @@ import skeleton.ui.LabPlatform
 object LabHub {
     val lab = Lab()
 
+    /** The radios the lab works with, while there is a screen. */
+    var platform: AndroidLabPlatform? = null
+
     /** Shows the screen, while there is one, what a card exchange changed. */
     @Volatile var screen: ((LabStep) -> Unit)? = null
 }

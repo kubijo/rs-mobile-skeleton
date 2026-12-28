@@ -40,7 +40,7 @@ build-stella:
 
 # Build the sketch and put it on the Stella on serial port `port`.
 install-stella port: build-stella
-    @nix develop .#stella --command infra/scripts/stella-flash.sh {{ port }} .tmp/stella-bridge/lab_bridge.ino.bin
+    @nix develop .#stella --command infra/scripts/stella-flash.py {{ port }} .tmp/stella-bridge/lab_bridge.ino.bin
 
 # For the recipe that changes directory.
 root := `pwd`

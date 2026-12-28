@@ -1,6 +1,6 @@
 # To do
 
-Things only the repository's owner can do.
+Things only the repository's owner can do, and at the end the small faults left for later.
 
 ## Watch CI's binary cache
 
@@ -16,14 +16,14 @@ the shared module's iOS side, add the label for one run.
 
 ## Bench-test the lab
 
-Bluetooth and NFC work on one Android phone. The lab's notes say
+Bluetooth and NFC work on one Android phone, and Bluetooth on an Android tablet and an iPad. The lab's notes say
 [what has been tried, and where to look first](wireless-lab.md#what-has-been-tried) when something fails. What is left:
 
-1. `just lab run-bench`: this machine's Bluetooth and the Flipper's NFC at once.
-2. `just lab run-flipper`, with the app on an iPhone: Bluetooth through the Flipper.
-3. `just lab install-stella PORT`, then `just lab run-stella PORT`: ranging. Check the distance against a tape measure,
-   since the unit the board reports in is an assumption.
-4. The same with `--record .tmp/signal/NAME.csv`: [a recorded walk](wireless-lab.md#recording-a-walk).
+1. `just lab run-flipper`, with the app on an iPhone: Bluetooth through the Flipper.
+2. `just lab install-stella PORT`, then `just lab run-stella PORT`: ranging. Check the distance against a tape measure,
+   since the unit the board reports in is an assumption. Then authenticate on an Android phone and see in the log that
+   it leaves well under a second after the verdict.
+3. The same with `--record .tmp/signal/NAME.csv`: [a recorded walk](wireless-lab.md#recording-a-walk).
 
 ## Settle what pocket entry needs
 
@@ -71,3 +71,12 @@ about what the standard does not cover:
 - **Apple's accessory specification**, for ranging with an iPhone. Its agreement binds the person or company that
   accepts it, and covers products whose ultra-wideband module Apple has approved. Decide whose name it should be in, and
   check what it says about publishing code, since this repository is public.
+
+## Small faults left for later
+
+- **Connecting to a Linux reader can run out of time.** Through an Intel AX210, a Pixel once took 9.2 s to find the
+  reader's services, and the app gives up on an attempt after 10 s. The wait began when Android changed the connection's
+  timing. Whether the adapter, its driver or BlueZ causes it is not known.
+- **A phone can hang the Flipper's bridge** by connecting in the same moment as it starts advertising again, about every
+  50 s. The firmware's `furi_hal_bt_stop_advertising` may then wait until that phone leaves. The chance is a few
+  milliseconds in 50 s.

@@ -1,4 +1,5 @@
 # Build artifacts
+__pycache__/
 result**
 target/
 
@@ -21,6 +22,7 @@ target/
 # Gradle build output and caches
 apps/**/build/
 apps/.gradle/
+apps/.kotlin/
 apps/gradle/wrapper
 apps/local.properties
 

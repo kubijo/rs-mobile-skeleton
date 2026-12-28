@@ -10,8 +10,8 @@ use std::ops::Add;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Screen {
     /// The lock.
-    #[default]
     Key,
+    #[default]
     Lab,
     About,
 }
@@ -162,11 +162,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_starts_on_the_key() {
+    fn it_starts_on_the_lab() {
         let shell = ShellMachine::default();
-        assert_eq!(shell.selected(), Screen::Key);
+        assert_eq!(shell.selected(), Screen::Lab);
         let selected: Vec<bool> = shell.tabs().iter().map(|tab| tab.selected).collect();
-        assert_eq!(selected, [true, false, false]);
+        assert_eq!(selected, [false, true, false]);
     }
 
     #[test]

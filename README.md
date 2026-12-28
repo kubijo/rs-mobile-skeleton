@@ -8,8 +8,8 @@ Its larger example is a [wireless lab](docs/wireless-lab.md), for trying Bluetoo
 phone and a door reader.
 
 CI builds both apps, walks each on an emulator or a simulator, and draws every screen on the desktop. The Android app
-has also run on a television and a phone, where the lab's Bluetooth and NFC work. The iOS app on a real phone, a signed
-iOS build and the lab's ultra-wideband have never been tried.
+has also run on a television, a tablet and a phone, and the iOS app on an iPad, but not on an iPhone. The lab's
+Bluetooth works on the phone and both tablets, and its NFC on the phone. Its ultra-wideband has never been tried.
 
 ## How it fits together
 

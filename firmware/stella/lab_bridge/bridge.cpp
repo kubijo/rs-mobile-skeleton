@@ -38,6 +38,7 @@ static BLECharacteristic labSignal(LAB_SIGNAL_UUID, BLEWrite, 1);
 
 static BLEDevice phone;
 static bool connected = false;
+static bool phoneDone = false;
 static bool uwbStarted = false;
 static unsigned long signalAt = 0;
 
@@ -104,6 +105,7 @@ static void phoneConnected(BLEDevice device) {
     }
     phone = device;
     connected = true;
+    phoneDone = false;
     sendTag(LAB_FROM_BLE_CONNECTED);
 }
 
@@ -126,6 +128,24 @@ static void challengeSubscribed(BLEDevice device, BLECharacteristic characterist
     (void)characteristic;
     if (connected && device.address() == phone.address()) {
         sendTag(LAB_FROM_BLE_SUBSCRIBED);
+    }
+}
+
+/* The library also reports this while it forgets a phone that has left.
+ * Hanging up in here would then block for its whole timeout of 5 s. */
+static void challengeUnsubscribed(BLEDevice device, BLECharacteristic characteristic) {
+    (void)characteristic;
+    if (connected && device.address() == phone.address()) {
+        phoneDone = true;
+    }
+}
+
+/* Android tells its app at once that the connection is closed, but may keep it open for
+ * seconds, and no other phone gets in meanwhile. So the phone says when it is done. */
+static void hangUpWhenDone() {
+    if (connected && phoneDone) {
+        phoneDone = false;
+        phone.disconnect();
     }
 }
 
@@ -271,6 +291,7 @@ void setup() {
     labService.addCharacteristic(labSignal);
     BLE.addService(labService);
     labChallenge.setEventHandler(BLESubscribed, challengeSubscribed);
+    labChallenge.setEventHandler(BLEUnsubscribed, challengeUnsubscribed);
     labResponse.setEventHandler(BLEWritten, responseWritten);
     labSignal.setEventHandler(BLEWritten, signalWritten);
     BLE.setAdvertisedService(labService);
@@ -282,6 +303,7 @@ void loop() {
     if (polling) {
         UWBNearbySessionManager.poll();
     }
+    hangUpWhenDone();
     if (polling && !advertising && (long)(millis() - quietAt) >= 0) {
         BLE.stopAdvertise();
         quietAt = millis() + QUIET_EVERY_MS;

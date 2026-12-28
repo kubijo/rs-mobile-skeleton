@@ -8,8 +8,9 @@
 //!
 //! There are two things the shell does without being asked,
 //! each about once a second: it reads each connected reader's
-//! signal strength, for [`LabEvent::RssiRead`], and while scanning
-//! it says how long it has been running, for [`LabEvent::ClockTicked`].
+//! signal strength, for [`LabEvent::RssiRead`], and while it scans
+//! with the lab's screen open it says how long it has been running,
+//! for [`LabEvent::ClockTicked`].
 //!
 //! Ultra-wideband ranging is agreed over a Bluetooth connection,
 //! step by step from [`LabEvent::RangingAvailable`] on.
@@ -39,11 +40,14 @@ const TRIES: u8 = 3;
 /// How long each try may take. A reader in reach has taken up to 2.7 s,
 /// while Android would wait for 30 s and iOS for ever.
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
-/// How long a reader that is only seen may
-/// go unheard before it is taken off the list.
-/// After a minute the Flipper advertises only every
-/// 1 to 2.5 s, and a phone misses some of those.
+/// How long a reader that is only seen may go unheard before it is taken off the list.
+/// Once a scan has run for five minutes, Android may listen for only 0.2 s in every 1.9 s.
 const QUIET: Duration = Duration::from_secs(10);
+/// The most silence that one tick can add.
+///
+/// Ticks come about once a second, so after a longer gap
+/// nobody can say that the phone was listening.
+const QUIET_PER_TICK: Duration = Duration::from_secs(2);
 /// How strongly a reader in a hand's reach is heard, on average.
 const NEAR: SignalStrength = SignalStrength::from_dbm(-50);
 /// How far the quick average must lead or trail the slow one.
@@ -175,6 +179,8 @@ pub enum LabEvent {
     ClockTicked { now: Duration },
 
     BluetoothChanged { radio: Radio },
+    /// The platform gave up scanning. Connections go on.
+    ScanFailed { reason: String },
     /// One advertisement, with its scan response once there is one.
     ///
     /// `manufacturer` is its manufacturer-specific data as advertised:
@@ -359,8 +365,9 @@ struct Reader {
     /// Kept for when the reader answers.
     ranger: Option<Ranger>,
     distance: Option<Distance>,
-    /// When it was last heard, or last linked.
-    heard: Duration,
+    /// How long the phone has listened for it in vain.
+    /// Stays at zero while linked, as it need not advertise then.
+    quiet: Duration,
 }
 
 impl Reader {
@@ -369,14 +376,13 @@ impl Reader {
         name: Option<String>,
         tag: Option<ReaderTag>,
         rssi: SignalStrength,
-        now: Duration,
     ) -> Self {
         Self {
             name: name.unwrap_or_else(|| "(unnamed)".to_owned()),
             tag,
             id,
             rssi,
-            heard: now,
+            quiet: Duration::ZERO,
             quick: Average::of(rssi),
             slow: Average::of(rssi),
             link: Link::Seen,
@@ -451,8 +457,8 @@ pub struct LabMachine {
     granted: u32,
     refused: u32,
     log: Vec<String>,
-    /// As of the last [`LabEvent::ClockTicked`].
-    now: Duration,
+    /// When [`LabEvent::ClockTicked`] last came during this scan.
+    ticked: Option<Duration>,
 }
 
 impl Default for LabMachine {
@@ -475,7 +481,7 @@ impl Default for LabMachine {
             granted: 0,
             refused: 0,
             log: Vec::new(),
-            now: Duration::ZERO,
+            ticked: None,
         }
     }
 }
@@ -573,6 +579,7 @@ impl LabMachine {
             return Vec::new();
         };
         reader.link = Link::Connecting;
+        reader.quiet = Duration::ZERO;
         reader.tries = 1;
         reader.verdict = None;
         reader.failure = None;
@@ -596,6 +603,7 @@ impl LabMachine {
                     return Vec::new();
                 }
                 self.scanning = true;
+                self.ticked = None;
                 self.say("scanning");
                 vec![LabEffect::StartScan, LabEffect::StartMotion]
             }
@@ -606,6 +614,15 @@ impl LabMachine {
                 self.scanning = false;
                 self.readers.retain(Reader::linked);
                 self.say("scan stopped");
+                vec![LabEffect::StopScan, LabEffect::StopMotion]
+            }
+            LabEvent::ScanFailed { reason } => {
+                if !self.scanning {
+                    return Vec::new();
+                }
+                self.scanning = false;
+                self.readers.retain(Reader::linked);
+                self.say(format!("scan failed: {reason}"));
                 vec![LabEffect::StopScan, LabEffect::StopMotion]
             }
             LabEvent::TriggerChosen { trigger } => {
@@ -681,16 +698,15 @@ impl LabMachine {
                 Vec::new()
             }
             LabEvent::ClockTicked { now } => {
-                self.now = now;
-                // A connected reader need not advertise,
-                // and has its whole quiet time once it drops.
-                for known in self.readers.iter_mut().filter(|known| known.linked()) {
-                    known.heard = now;
+                let before = self.ticked.replace(now).unwrap_or(now);
+                let listened = now.saturating_sub(before).min(QUIET_PER_TICK);
+                for known in self.readers.iter_mut().filter(|known| !known.linked()) {
+                    known.quiet += listened;
                 }
                 let (gone, kept) = self
                     .readers
                     .drain(..)
-                    .partition::<Vec<_>, _>(|known| now.saturating_sub(known.heard) >= QUIET);
+                    .partition::<Vec<_>, _>(|known| known.quiet >= QUIET);
                 self.readers = kept;
                 for known in gone {
                     self.say(format!("{}: no longer heard", known.label()));
@@ -705,13 +721,22 @@ impl LabMachine {
                 }
                 self.bluetooth = radio;
                 self.say(format!("Bluetooth is {radio:?}"));
-                if radio == Radio::On || !self.scanning {
+                if radio == Radio::On {
                     return Vec::new();
                 }
-                // Every connection went with the radio.
-                self.scanning = false;
-                self.readers.clear();
-                vec![LabEffect::StopMotion]
+                // Every connection went with the radio,
+                // and without one a reader stops answering.
+                let mut effects: Vec<_> = self
+                    .readers
+                    .drain(..)
+                    .filter(Reader::ranges)
+                    .map(|known| LabEffect::StopRanging { reader: known.id })
+                    .collect();
+                if self.scanning {
+                    self.scanning = false;
+                    effects.push(LabEffect::StopMotion);
+                }
+                effects
             }
             LabEvent::ReaderSeen {
                 reader,
@@ -722,7 +747,6 @@ impl LabMachine {
                 if !self.scanning {
                     return Vec::new();
                 }
-                let now = self.now;
                 let tag = manufacturer
                     .as_deref()
                     .and_then(ReaderTag::from_manufacturer_data);
@@ -748,7 +772,7 @@ impl LabMachine {
                 }
                 if let Some(known) = self.reader(&reader) {
                     known.hear(rssi);
-                    known.heard = now;
+                    known.quiet = Duration::ZERO;
                     if let Some(name) = name {
                         known.name = name;
                     }
@@ -757,7 +781,7 @@ impl LabMachine {
                     }
                 } else {
                     self.readers
-                        .push(Reader::new(reader.clone(), name, tag, rssi, now));
+                        .push(Reader::new(reader.clone(), name, tag, rssi));
                 }
                 let seen = self
                     .readers
@@ -806,14 +830,15 @@ impl LabMachine {
                 known.link = Link::Seen;
                 known.failure = Some(reason.clone());
                 self.say(format!("{name}: could not connect: {reason}"));
+                if !self.scanning {
+                    self.readers.retain(Reader::linked);
+                }
                 Vec::new()
             }
             LabEvent::ReaderDropped { reader } => {
                 let mut effects = Vec::new();
-                let now = self.now;
                 if let Some(known) = self.reader(&reader) {
                     known.link = Link::Seen;
-                    known.heard = now;
                     // Without this connection the reader stops answering.
                     if known.ranges() {
                         effects.push(LabEffect::StopRanging {
@@ -1493,11 +1518,74 @@ mod tests {
         assert_eq!(step.view.readers, NOBODY);
     }
 
+    #[test]
+    fn losing_bluetooth_ends_connections_after_the_scan_too() {
+        for radio in [
+            Radio::Off,
+            Radio::Unauthorized,
+            Radio::Unknown,
+            Radio::Unsupported,
+        ] {
+            let mut lab = measuring();
+            lab.handle(LabEvent::ScanSwitched { on: false });
+            let step = lab.handle(LabEvent::BluetoothChanged { radio });
+            assert_eq!(step.effects, [LabEffect::StopRanging { reader: reader() }]);
+            assert_eq!(step.view.readers, NOBODY);
+        }
+    }
+
+    #[test]
+    fn a_failed_scan_keeps_what_is_connected() {
+        let failed = LabEvent::ScanFailed {
+            reason: "code 6".to_owned(),
+        };
+        let mut lab = scanning();
+        seen(&mut lab, -70);
+        lab.handle(LabEvent::AuthenticateTapped { reader: reader() });
+        lab.handle(LabEvent::ReaderSeen {
+            reader: ReaderId::new("other"),
+            name: None,
+            manufacturer: None,
+            rssi: SignalStrength::from_dbm(-70),
+        });
+        let step = lab.handle(failed.clone());
+        assert_eq!(step.effects, [LabEffect::StopScan, LabEffect::StopMotion]);
+        assert!(!step.view.scanning);
+        assert_eq!(step.view.bluetooth, Radio::On);
+        assert_eq!(step.view.readers.len(), 1);
+
+        assert_eq!(lab.handle(failed).effects, NOTHING, "already stopped");
+    }
+
+    #[test]
+    fn a_reader_that_cannot_be_reached_after_the_scan_leaves_the_list() {
+        let mut lab = scanning();
+        seen(&mut lab, -70);
+        lab.handle(LabEvent::AuthenticateTapped { reader: reader() });
+        lab.handle(LabEvent::ScanSwitched { on: false });
+        for _ in 1..TRIES {
+            assert_eq!(connect_failed(&mut lab).view.readers.len(), 1);
+        }
+        assert_eq!(connect_failed(&mut lab).view.readers, NOBODY);
+    }
+
     fn tick(lab: &mut LabMachine, seconds: u64) -> LabStep {
         lab.handle(LabEvent::ClockTicked {
             now: Duration::from_secs(seconds),
         })
     }
+
+    /// Ticks once a second for that long, as a shell does.
+    fn listen(lab: &mut LabMachine, time: Duration) -> LabStep {
+        let from = lab.ticked.expect("ticked before").as_secs();
+        for second in 1..time.as_secs() {
+            tick(lab, from + second);
+        }
+        tick(lab, from + time.as_secs())
+    }
+
+    const SECOND: Duration = Duration::from_secs(1);
+    const JUST_UNDER_QUIET: Duration = Duration::from_secs(QUIET.as_secs() - 1);
 
     /// An advertisement from the reader tagged 1A2B,
     /// with its scan response or without.
@@ -1520,22 +1608,42 @@ mod tests {
     fn a_reader_no_longer_heard_leaves_the_list() {
         let mut lab = scanning();
         seen(&mut lab, -70);
-        assert_eq!(tick(&mut lab, QUIET.as_secs() - 1).view.readers.len(), 1);
-        let step = tick(&mut lab, QUIET.as_secs());
+        tick(&mut lab, 0);
+        assert_eq!(listen(&mut lab, JUST_UNDER_QUIET).view.readers.len(), 1);
+        let step = listen(&mut lab, SECOND);
         assert_eq!(step.view.readers, NOBODY);
         assert_eq!(step.view.log.last().unwrap(), "Door: no longer heard");
+    }
+
+    #[test]
+    fn time_without_ticks_is_not_silence() {
+        let mut lab = scanning();
+        seen(&mut lab, -70);
+        tick(&mut lab, 60);
+        assert_eq!(lab.readers[0].quiet, Duration::ZERO, "first tick");
+        tick(&mut lab, 600);
+        assert_eq!(lab.readers[0].quiet, QUIET_PER_TICK, "after a pause");
+    }
+
+    #[test]
+    fn a_new_scan_does_not_count_the_time_before_it() {
+        let mut lab = scanning();
+        tick(&mut lab, 1);
+        lab.handle(LabEvent::ScanSwitched { on: false });
+        lab.handle(LabEvent::ScanSwitched { on: true });
+        seen(&mut lab, -70);
+        tick(&mut lab, 60);
+        assert_eq!(lab.readers[0].quiet, Duration::ZERO);
     }
 
     #[test]
     fn a_reader_heard_again_stays() {
         let mut lab = scanning();
         seen(&mut lab, -70);
-        tick(&mut lab, QUIET.as_secs() - 1);
+        tick(&mut lab, 0);
+        listen(&mut lab, JUST_UNDER_QUIET);
         seen(&mut lab, -70);
-        assert_eq!(
-            tick(&mut lab, 2 * QUIET.as_secs() - 2).view.readers.len(),
-            1
-        );
+        assert_eq!(listen(&mut lab, JUST_UNDER_QUIET).view.readers.len(), 1);
     }
 
     #[test]
@@ -1544,13 +1652,34 @@ mod tests {
         seen(&mut lab, -70);
         lab.handle(LabEvent::AuthenticateTapped { reader: reader() });
         lab.handle(LabEvent::ReaderConnected { reader: reader() });
-        assert_eq!(tick(&mut lab, 60).view.readers.len(), 1);
+        tick(&mut lab, 0);
+        assert_eq!(listen(&mut lab, 2 * QUIET).view.readers.len(), 1);
         lab.handle(LabEvent::ReaderDropped { reader: reader() });
-        assert_eq!(
-            tick(&mut lab, 60 + QUIET.as_secs() - 1).view.readers.len(),
-            1
-        );
-        assert_eq!(tick(&mut lab, 60 + QUIET.as_secs()).view.readers, NOBODY);
+        assert_eq!(listen(&mut lab, JUST_UNDER_QUIET).view.readers.len(), 1);
+        assert_eq!(listen(&mut lab, SECOND).view.readers, NOBODY);
+    }
+
+    /// Whichever way it ends, and with no tick in between.
+    #[test]
+    fn a_reader_stays_a_while_after_a_connection_that_was_not_made() {
+        let stopped = |lab: &mut LabMachine| {
+            lab.handle(LabEvent::DisconnectTapped { reader: reader() });
+        };
+        let failed = |lab: &mut LabMachine| {
+            for _ in 0..TRIES {
+                connect_failed(lab);
+            }
+        };
+        for end in [&stopped as &dyn Fn(&mut LabMachine), &failed] {
+            let mut lab = scanning();
+            seen(&mut lab, -70);
+            tick(&mut lab, 0);
+            listen(&mut lab, JUST_UNDER_QUIET);
+            lab.handle(LabEvent::AuthenticateTapped { reader: reader() });
+            end(&mut lab);
+            assert_eq!(listen(&mut lab, JUST_UNDER_QUIET).view.readers.len(), 1);
+            assert_eq!(listen(&mut lab, SECOND).view.readers, NOBODY);
+        }
     }
 
     #[test]

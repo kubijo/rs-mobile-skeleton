@@ -1,10 +1,23 @@
 # One walk through the app, for both platforms.
 appId: ${APP_ID}
 ---
+# While a slow machine boots, Android's System UI can hang,
+# and the dialog that says so covers the app.
+- runFlow:
+    when:
+      platform: Android
+      visible:
+        id: aerr_wait
+    commands:
+      - tapOn:
+          id: aerr_wait
+
 - launchApp:
     clearState: true
 - startRecording: recording
 
+- assertVisible: Wireless lab
+- tapOn: Key
 - assertVisible: Locked
 - assertVisible: "Unlocks: 0"
 - takeScreenshot: 1-key-locked
@@ -42,14 +55,14 @@ appId: ${APP_ID}
 
 # The setting survives a restart.
 - launchApp
+- assertVisible: Wireless lab
+- tapOn: Key
 - assertVisible: Locked
 - waitForAnimationToEnd
 - takeScreenshot: 5-key-dark
 - tapOn: About
 - assertVisible: "Appearance: Dark"
 
-# Last, because it can make iOS ask for Bluetooth,
-# and a walk has nobody to answer.
 - tapOn: Lab
 - assertVisible: Wireless lab
 - waitForAnimationToEnd
