@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/app-config", "crates/core", "crates/lab-harness", "crates/lab-protocol"]
+
+[workspace.package]
+# Never published. The app's version is in `app.toml`.
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kubijo/rs-mobile-skeleton"
+
+[workspace.dependencies]
+# Exactly the version the binding generator, OxiKT, is written against.
+# Bindings from one version do not load a library built with another.
+uniffi = "=0.32.0"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+serde_json = "1"
+palette = { version = "0.7", default-features = false, features = ["std"] }
+cint = "0.3"
+hmac = "0.12"
+sha2 = "0.10"
+uuid = { version = "1", default-features = false }
+indoc = "2"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+# Inside an app, size matters more than the last bit of speed.
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

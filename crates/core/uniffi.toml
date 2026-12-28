@@ -1,0 +1,81 @@
+# What the core's own types become in Kotlin. One left out would
+# reach it as the raw value, under a name that protects nothing.
+#
+# Those that Compose has a type for become that one.
+
+[custom_types.Colour]
+type_name = "Color"
+imports = ["androidx.compose.ui.graphics.Color", "androidx.compose.ui.graphics.toArgb"]
+lift = "Color({}.toInt())"
+lower = "{}.toArgb().toUInt()"
+
+[custom_types.Length]
+type_name = "Dp"
+imports = ["androidx.compose.ui.unit.Dp"]
+lift = "Dp({})"
+lower = "{}.value"
+
+[custom_types.TextSize]
+type_name = "TextUnit"
+imports = ["androidx.compose.ui.unit.TextUnit", "androidx.compose.ui.unit.sp"]
+lift = "{}.sp"
+lower = "{}.value"
+
+[custom_types.Uuid]
+imports = ["kotlin.uuid.Uuid"]
+lift = "Uuid.parse({})"
+lower = "{}.toString()"
+
+# The rest are in `Types.kt`, in the shared module.
+
+[custom_types.TimerId]
+lift = "TimerId({})"
+lower = "{}.number"
+
+[custom_types.GlyphName]
+lift = "GlyphName({})"
+lower = "{}.text"
+
+[custom_types.ReaderId]
+lift = "ReaderId({})"
+lower = "{}.text"
+
+[custom_types.Passphrase]
+lift = "Passphrase({})"
+lower = "{}.words"
+
+[custom_types.SignalStrength]
+lift = "SignalStrength({})"
+lower = "{}.dbm"
+
+[custom_types.Acceleration]
+lift = "Acceleration({})"
+lower = "{}.g"
+
+[custom_types.RotationRate]
+lift = "RotationRate({})"
+lower = "{}.radiansPerSecond"
+
+[custom_types.Distance]
+lift = "Distance({})"
+lower = "{}.centimetres"
+
+[custom_types.ShortAddress]
+lift = "ShortAddress({})"
+lower = "{}.bytes"
+
+[custom_types.SessionId]
+lift = "SessionId({})"
+lower = "{}.number"
+
+[custom_types.SessionKey]
+lift = "SessionKey({})"
+lower = "{}.bytes"
+
+[custom_types.Channel]
+lift = "Channel({})"
+lower = "{}.number"
+
+[custom_types.Preamble]
+lift = "Preamble({})"
+lower = "{}.index"
