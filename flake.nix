@@ -98,7 +98,7 @@
               ;
           };
           flipper = import ./infra/nix/flipper.nix { inherit lib pkgs; };
-          stella = import ./infra/nix/stella.nix { inherit lib pkgs; };
+          stella = import ./infra/nix/stella.nix { inherit lib pkgs python; };
           project = import ./infra/nix/project.nix {
             inherit
               self

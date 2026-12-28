@@ -17,10 +17,14 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/** Material's own for the words of a disabled control. */
+private const val DISABLED_ALPHA = 0.38f
 
 /** Things that belong together, under a title. [action] goes beside the title. */
 @Composable
@@ -51,7 +55,12 @@ internal fun Section(
  * words too.
  */
 @Composable
-internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(
+    label: String,
+    on: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         Modifier.widerBy(8.dp)
             .fillMaxWidth()
@@ -59,6 +68,7 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
                 value = on,
                 interactionSource = null,
                 indication = ripple(focusRingShape = MaterialTheme.shapes.small),
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onChange,
             )
@@ -66,8 +76,8 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = null)
+        Text(label, Modifier.weight(1f).alpha(if (enabled) 1f else DISABLED_ALPHA))
+        Switch(checked = on, onCheckedChange = null, enabled = enabled)
     }
 }
 

@@ -13,6 +13,7 @@ use std::{
     collections::BTreeMap,
     sync::mpsc::{self, Receiver, Sender, TryRecvError},
     thread,
+    time::Duration,
 };
 
 use bluer::{
@@ -178,6 +179,10 @@ async fn advertise(adapter: &Adapter) -> bluer::Result<AdvertisementHandle> {
             )]
             .into_iter()
             .collect(),
+            // The kernel's default is every 1.28 s, too rare
+            // for a phone that listens only a tenth of the time.
+            min_interval: Some(Duration::from_millis(80)),
+            max_interval: Some(Duration::from_millis(100)),
             ..Default::default()
         })
         .await
@@ -348,6 +353,6 @@ async fn notify(writer: Option<&mut CharacteristicWriter>, bytes: &[u8]) -> Opti
 
 /// Has a phone's channel looked at a little later.
 async fn watch(phone: Phone, left: async_mpsc::UnboundedSender<Phone>) {
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     let _ = left.send(phone);
 }

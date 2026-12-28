@@ -16,7 +16,10 @@ interface LabPlatform {
     /** Card emulation, and not reading cards. */
     fun nfc(): Radio
 
-    /** Asks for the permissions, then reports what each radio can do. */
+    /**
+     * Asks for the permissions, then reports what each radio can do. iOS asks only once and by
+     * itself, so there it opens the app's settings instead.
+     */
     fun askForRadios()
 
     fun perform(effect: LabEffect)

@@ -24,6 +24,9 @@ import skeleton.ui.RequestQueue
 /** A reader answers within a few connection intervals, which is well under a second. */
 private val ANSWER_WITHIN = 5.seconds
 
+/** How long hanging up waits for the reader to take the goodbye. */
+private val GOODBYE_WITHIN = 1.seconds
+
 /**
  * One connection to one reader.
  *
@@ -31,11 +34,12 @@ private val ANSWER_WITHIN = 5.seconds
  */
 @SuppressLint("MissingPermission")
 internal class GattLink(
-    private val reader: ReaderId,
+    val reader: ReaderId,
     identifiers: LabIdentifiers,
     private val main: Handler,
-    private val report: (LabEvent) -> Unit,
+    private val relay: (GattLink, LabEvent) -> Unit,
 ) : BluetoothGattCallback() {
+    private val report: (LabEvent) -> Unit = { relay(this, it) }
     private val service = identifiers.service.toJavaUuid()
     private val challenge = identifiers.challenge.toJavaUuid()
     private val response = identifiers.response.toJavaUuid()
@@ -51,6 +55,7 @@ internal class GattLink(
         }
     private var gatt: BluetoothGatt? = null
     private var ready = false
+    private var leaving = false
     private val giveUp = Runnable { gatt?.let { fail(it, "no answer") } }
 
     private var rssiWaiting = false
@@ -81,10 +86,33 @@ internal class GattLink(
 
     /**
      * Android does not say when it has cancelled an attempt to connect, so that is reported here.
+     * With [atOnce] it does not wait for Android to report the end of a connection either. After
+     * Bluetooth was switched off that may never come, and the connection's resources would leak.
      */
-    fun close() {
+    fun close(atOnce: Boolean = false) {
         val gatt = gatt ?: return
-        if (ready) gatt.disconnect() else fail(gatt, "cancelled")
+        when {
+            !ready || atOnce -> fail(gatt, "cancelled")
+            !leaving -> leave(gatt)
+        }
+    }
+
+    /**
+     * Has the reader close the connection, by asking for no more challenges.
+     *
+     * Android may say that it has closed it and still keep it open: a tablet on Android 17 logged
+     * "start link idle timer for 4 seconds".
+     *
+     * Until then, a reader that serves one phone at a time is lost to everyone else.
+     */
+    private fun leave(gatt: BluetoothGatt) {
+        leaving = true
+        queue.add {
+            val asked = gatt.requestNotifications(service, challenge, on = false)
+            if (!asked) gatt.disconnect()
+            asked
+        }
+        main.postDelayed({ this.gatt?.disconnect() }, GOODBYE_WITHIN.inWholeMilliseconds)
     }
 
     fun readRssi() {
@@ -149,6 +177,10 @@ internal class GattLink(
         status: Int,
     ) {
         queue.answered()
+        if (leaving && descriptor.characteristic.uuid == challenge) {
+            gatt.disconnect()
+            return
+        }
         val granted = status == BluetoothGatt.GATT_SUCCESS
         when (descriptor.characteristic.uuid) {
             // Ranging is an extra, so a refusal is no failure.
@@ -159,6 +191,7 @@ internal class GattLink(
                 } else {
                     subscribe(gatt, service, challenge, "could not ask for challenges")
                 }
+
             else ->
                 if (!granted) {
                     fail(gatt, "notifications refused: $status")
@@ -178,7 +211,7 @@ internal class GattLink(
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             @Suppress("DEPRECATION")
-            notified(characteristic.uuid, characteristic.value ?: byteArrayOf())
+            onCharacteristicChanged(gatt, characteristic, characteristic.value ?: byteArrayOf())
         }
     }
 
@@ -187,7 +220,11 @@ internal class GattLink(
         characteristic: BluetoothGattCharacteristic,
         value: ByteArray,
     ) {
-        notified(characteristic.uuid, value)
+        when (characteristic.uuid) {
+            challenge -> report(LabEvent.ChallengeReceived(reader, value))
+            verdict -> report(LabEvent.VerdictReceived(reader, value))
+            rangingNotify -> report(LabEvent.RangingReceived(reader, value))
+        }
     }
 
     override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
@@ -195,14 +232,6 @@ internal class GattLink(
         val strength = SignalStrength.reported(rssi)
         if (status == BluetoothGatt.GATT_SUCCESS && strength != null) {
             report(LabEvent.RssiRead(reader, strength))
-        }
-    }
-
-    private fun notified(characteristic: UUID, value: ByteArray) {
-        when (characteristic) {
-            challenge -> report(LabEvent.ChallengeReceived(reader, value))
-            verdict -> report(LabEvent.VerdictReceived(reader, value))
-            rangingNotify -> report(LabEvent.RangingReceived(reader, value))
         }
     }
 

@@ -36,12 +36,19 @@ class AppHolder(application: Application) : AndroidViewModel(application) {
     val state = AppState(platform, AndroidSettingsStore(application), LabHub.lab)
 
     init {
+        // The holder before this one may still be waiting to be cleared.
+        // Its radios have no more say in the lab.
+        LabHub.platform?.report = {}
+        LabHub.platform = platform
         LabHub.screen = state.lab::show
     }
 
     override fun onCleared() {
         super.onCleared()
-        LabHub.screen = null
+        if (LabHub.platform === platform) {
+            LabHub.platform = null
+            LabHub.screen = null
+        }
         state.close()
     }
 }
@@ -75,6 +82,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Permissions can also be granted in
+        // the system's settings, which tell nobody.
+        holder.platform.permissionsAnswered()
         holder.platform.cardPreference.onResume(this)
     }
 

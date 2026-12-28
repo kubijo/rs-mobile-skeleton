@@ -20,6 +20,7 @@ import skeleton.core.LabEffect
 import skeleton.core.LabEvent
 import skeleton.core.LabStep
 import skeleton.core.LabView
+import skeleton.core.Radio
 import skeleton.core.Screen
 import skeleton.core.Shell
 import skeleton.core.TabItem
@@ -91,12 +92,19 @@ class KeyModel(private val scope: CoroutineScope) {
     internal fun close() = core.close()
 }
 
+/** Shared, because on Android an old and a new screen can both tick the same [Lab] for a while. */
+private val CLOCK = TimeSource.Monotonic.markNow()
+
 class LabModel(private val lab: Lab, private val platform: LabPlatform) {
     var view: LabView by mutableStateOf(lab.view())
         private set
 
     init {
         platform.report = ::send
+        // On Android the lab can outlive a screen, whose scan and connections went with its
+        // platform. This one starts with none, so there is nothing here to carry out the effects.
+        // The old screen may close only after this, so it cannot be the one to do it.
+        view = lab.handle(LabEvent.BluetoothChanged(Radio.UNKNOWN)).view
     }
 
     fun refreshRadios() {
@@ -107,10 +115,8 @@ class LabModel(private val lab: Lab, private val platform: LabPlatform) {
 
     fun askForRadios() = platform.askForRadios()
 
-    private val started = TimeSource.Monotonic.markNow()
-
     /** Lets the lab drop readers that are no longer heard. */
-    fun tick() = send(LabEvent.ClockTicked(started.elapsedNow()))
+    fun tick() = send(LabEvent.ClockTicked(CLOCK.elapsedNow()))
 
     fun send(event: LabEvent) = show(lab.handle(event))
 

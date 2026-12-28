@@ -16,3 +16,4 @@ enableTypeIgnoreComments = false
 pythonVersion = "3.14"
 pythonPlatform = "All"
 include = ["infra/scripts"]
+extraPaths = ["infra/scripts"]

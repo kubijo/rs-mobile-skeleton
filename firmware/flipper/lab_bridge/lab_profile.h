@@ -16,6 +16,8 @@ typedef enum {
     LabProfileEventDisconnected,
     /* The phone asked to be notified of challenges, so it is ready for one. */
     LabProfileEventSubscribed,
+    /* It wants no more of them, so it is done with this reader. */
+    LabProfileEventUnsubscribed,
     LabProfileEventResponse,
 } LabProfileEventType;
 

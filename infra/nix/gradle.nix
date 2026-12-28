@@ -80,7 +80,7 @@ in
   # Rewrites the lock, which is the one time Gradle goes online.
   locker = gradle2nix.packages.${system}.gradle2nix;
 
-  # Linked into place by `infra/scripts/konan-dependencies.sh`.
+  # Linked into place by `infra/scripts/apple.py`.
   konanEnv = lib.optionalAttrs konanPinned {
     KONAN_DEPENDENCIES = pkgs.runCommand "konan-dependencies" { } (
       ''

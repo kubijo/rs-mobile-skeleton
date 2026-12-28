@@ -30,6 +30,11 @@
 /* How long the app says where to start it from, when it was started by hand.
  * It must not stay open, because then the harness could not start it. */
 #define NOTICE_MS 2000
+/* The firmware advertises every 80 to 100 ms for a minute, then only every
+ * 1 to 2.5 s (`gap.c` in unlshd-098). A phone that has scanned for a while
+ * listens in short windows, which miss most of those.
+ * Starting again within the minute keeps to the fast rate. */
+#define ADVERTISE_AGAIN_MS 50000
 
 typedef enum {
     FailedUnknownFrame = 1,
@@ -40,6 +45,8 @@ typedef enum {
 
 typedef enum {
     EventFromHarness,
+    EventAdvertiseAgain,
+    EventPhoneDone,
     EventOk,
     EventExit,
 } EventType;
@@ -72,6 +79,10 @@ typedef struct {
     Bt *bt;
     FuriHalBleProfileBase *profile;
     bool advertising;
+    /* Both are set on the Bluetooth thread. */
+    volatile bool phone_connected;
+    volatile bool phone_done;
+    FuriTimer *advertise_again;
 
     Nfc *nfc;
     NfcPoller *poller;
@@ -129,16 +140,26 @@ static void on_profile_event(LabProfileEventType type, const uint8_t *data, size
     App *app = context;
     switch (type) {
     case LabProfileEventConnected:
+        app->phone_connected = true;
+        app->phone_done = false;
         report(app, LAB_FROM_BLE_CONNECTED, NULL, 0);
         show(app, app->line_bluetooth, "BT: phone connected");
         break;
     case LabProfileEventDisconnected:
+        app->phone_connected = false;
         report(app, LAB_FROM_BLE_DISCONNECTED, NULL, 0);
         show(app, app->line_bluetooth, "BT: advertising");
         break;
     case LabProfileEventSubscribed:
         report(app, LAB_FROM_BLE_SUBSCRIBED, NULL, 0);
         break;
+    case LabProfileEventUnsubscribed: {
+        /* Closing the connection waits for the radio, which this thread serves. */
+        Event event = {.type = EventPhoneDone};
+        app->phone_done = true;
+        furi_message_queue_put(app->events, &event, 0);
+        break;
+    }
     case LabProfileEventResponse:
         report(app, LAB_FROM_BLE_RESPONSE, data, size);
         break;
@@ -161,17 +182,49 @@ static void bluetooth_start(App *app) {
         report_failed(app, FailedBluetooth);
         return;
     }
+    app->phone_connected = false;
     lab_profile_set_callback(app->profile, on_profile_event, app);
     /* With Bluetooth off in the Flipper's settings,
      * a profile does not advertise by itself. */
     furi_hal_bt_start_advertising();
     app->advertising = true;
+    furi_timer_start(app->advertise_again, ADVERTISE_AGAIN_MS);
     show(app, app->line_bluetooth, "BT: advertising");
+}
+
+/* Runs on the timer thread, which must not wait for the radio. */
+static void on_advertise_again(void *context) {
+    App *app = context;
+    Event event = {.type = EventAdvertiseAgain};
+    furi_message_queue_put(app->events, &event, 0);
+}
+
+static void bluetooth_advertise_again(App *app) {
+    if (!app->advertising || app->phone_connected)
+        return;
+    furi_hal_bt_stop_advertising();
+    furi_hal_bt_start_advertising();
+}
+
+static void bluetooth_hang_up(App *app) {
+    if (!app->advertising)
+        return;
+    bluetooth_drop(app);
+    furi_hal_bt_start_advertising();
+}
+
+/* Android tells its app at once that the connection is closed, but may keep it open for
+ * seconds, and no other phone gets in meanwhile. So the phone says when it is done. */
+static void bluetooth_phone_done(App *app) {
+    /* By now it may have left, and another may have come. */
+    if (app->phone_connected && app->phone_done)
+        bluetooth_hang_up(app);
 }
 
 static void bluetooth_stop(App *app) {
     if (!app->advertising)
         return;
+    furi_timer_stop(app->advertise_again);
     bluetooth_drop(app);
     furi_check(bt_profile_restore_default(app->bt));
     app->profile = NULL;
@@ -289,10 +342,7 @@ static void on_frame(App *app, const uint8_t *frame, size_t size) {
         }
         break;
     case LAB_TO_BLE_DISCONNECT:
-        if (app->advertising) {
-            bluetooth_drop(app);
-            furi_hal_bt_start_advertising();
-        }
+        bluetooth_hang_up(app);
         break;
     case LAB_TO_NFC_POLL:
         if (length == 1 && payload[0]) {
@@ -394,6 +444,7 @@ int32_t lab_bridge_app(void *arguments) {
     app->commands = furi_message_queue_alloc(2, sizeof(Command));
     app->lock = furi_mutex_alloc(FuriMutexTypeNormal);
     app->rpc_lock = furi_mutex_alloc(FuriMutexTypeNormal);
+    app->advertise_again = furi_timer_alloc(on_advertise_again, FuriTimerTypePeriodic, app);
     strlcpy(app->line_bluetooth, "BT: off", sizeof(app->line_bluetooth));
     strlcpy(app->line_nfc, "NFC: off", sizeof(app->line_nfc));
 
@@ -427,6 +478,12 @@ int32_t lab_bridge_app(void *arguments) {
         case EventFromHarness:
             on_frame(app, event.frame, event.size);
             break;
+        case EventAdvertiseAgain:
+            bluetooth_advertise_again(app);
+            break;
+        case EventPhoneDone:
+            bluetooth_phone_done(app);
+            break;
         case EventOk:
             report(app, LAB_FROM_TOUCHED, NULL, 0);
             break;
@@ -453,6 +510,7 @@ int32_t lab_bridge_app(void *arguments) {
     view_port_free(app->view);
     nfc_free(app->nfc);
     furi_record_close(RECORD_BT);
+    furi_timer_free(app->advertise_again);
     furi_mutex_free(app->rpc_lock);
     furi_mutex_free(app->lock);
     furi_message_queue_free(app->commands);

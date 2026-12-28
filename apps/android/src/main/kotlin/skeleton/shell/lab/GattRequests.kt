@@ -28,20 +28,32 @@ internal fun BluetoothGatt.request(service: UUID, characteristic: UUID, bytes: B
     }
 }
 
-/** Asks to be notified on a characteristic, and says whether the request went out. */
+/**
+ * Asks to be notified on a characteristic, or no longer to be, and says whether the request went
+ * out.
+ */
 @SuppressLint("MissingPermission")
-internal fun BluetoothGatt.requestNotifications(service: UUID, characteristic: UUID): Boolean {
+internal fun BluetoothGatt.requestNotifications(
+    service: UUID,
+    characteristic: UUID,
+    on: Boolean = true,
+): Boolean {
     val target = getService(service)?.getCharacteristic(characteristic)
     val descriptor = target?.getDescriptor(CLIENT_CONFIGURATION)
-    val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+    val value =
+        if (on) {
+            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        } else {
+            BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+        }
     return when {
         target == null || descriptor == null -> false
-        !setCharacteristicNotification(target, true) -> false
+        !setCharacteristicNotification(target, on) -> false
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-            writeDescriptor(descriptor, enable) == BluetoothStatusCodes.SUCCESS
+            writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
         else -> {
             @Suppress("DEPRECATION")
-            descriptor.value = enable
+            descriptor.value = value
             @Suppress("DEPRECATION") writeDescriptor(descriptor)
         }
     }

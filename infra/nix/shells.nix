@@ -32,20 +32,17 @@ let
           project.packages
           ++ [
             pkgs.just
+            python.environment
             rustToolchain
             # The Nix language server, which editors find on the shell's PATH.
             pkgs.nil
           ]
           ++ lib.optionals builds [
             gradle.command
-            python.environment
             pkgs.uv
           ]
           ++ lib.optional lock gradle.locker
-          ++ lib.optionals isDarwin [
-            pkgs.xcodegen
-            pkgs.jq
-          ]
+          ++ lib.optional isDarwin pkgs.xcodegen
           ++ lib.optional ui pkgs.maestro
           ++ lib.optional view pkgs.scrcpy;
       }
@@ -63,7 +60,7 @@ let
           # to another SDK stops the build.
           ANDROID_SDK_ROOT = sdk.home;
           ANDROID_SYSTEM_IMAGE = android.systemImage;
-          # For `infra/scripts/gradle-lock.sh`,
+          # For `infra/scripts/gradle-lock.py`,
           # which cannot use the offline Gradle.
           GRADLE_DIST = pkgs.gradle_9.unwrapped or pkgs.gradle_9;
           GRADLE_JDK = gradle.jdk;

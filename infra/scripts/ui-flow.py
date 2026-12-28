@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Walk the installed app through `infra/maestro/flow.yaml` on a booted device.
+
+The recording, the screenshots and Maestro's report land in `.tmp/ui/PLATFORM`.
+"""
+
+import os
+import re
+import shutil
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, cast
+
+import tyro
+from apple import xcode_first
+from running import run
+
+FLOWS = Path('infra/maestro').absolute()
+LOG_LINES_SHOWN = 80
+SETTLES_WITHIN_SECONDS = 10
+
+
+@dataclass(frozen=True)
+class Options:
+    platform: tyro.conf.Positional[Literal['android', 'ios']]
+    """What the device runs."""
+    app_id: tyro.conf.Positional[str]
+    """The app's identifier."""
+    serial: str = ''
+    """The Android device, as `adb` calls it."""
+
+
+def environment(platform: str) -> dict[str, str]:
+    env = {'MAESTRO_CLI_NO_ANALYTICS': '1', 'MAESTRO_DISABLE_UPDATE_CHECK': 'true'}
+    if platform == 'android':
+        return {**os.environ, **env}
+    # Five minutes. On a freshly booted simulator Maestro's driver
+    # has taken longer to start than the default wait.
+    return {**xcode_first(), **env, 'MAESTRO_DRIVER_STARTUP_TIMEOUT': '300000'}
+
+
+def change_setting(serial: str, *change: str) -> None:
+    _ = run(['adb', '-s', serial, 'shell', 'settings', *change], check=False)
+
+
+def walk(options: Options, out: Path) -> int:
+    """Hides Android's error dialogs meanwhile.
+
+    On a slow machine it reports in one that its own System UI is not responding, which covers the app.
+    One that is already open stays open, so the flow begins by closing it.
+    """
+    report = out / 'report'
+    shutil.rmtree(report, ignore_errors=True)
+    command = [
+        *('maestro', '--platform', options.platform),
+        *(('--device', options.serial) if options.serial else ()),
+        'test',
+        *('--env', f'APP_ID={options.app_id}'),
+        *('--debug-output', str(report)),
+        '--flatten-debug-output',
+        str(FLOWS / 'flow.yaml'),
+    ]
+    if options.platform == 'android':
+        change_setting(options.serial, 'put', 'global', 'hide_error_dialogs', '1')
+    # Maestro leaves its files where it runs.
+    status = run(command, check=False, cwd=out, env=environment(options.platform))
+    if options.platform == 'android':
+        change_setting(options.serial, 'delete', 'global', 'hide_error_dialogs')
+    return status
+
+
+def log_of(out: Path) -> str:
+    log = out / 'report/maestro.log'
+    return log.read_text(errors='replace') if log.is_file() else ''
+
+
+def collect(out: Path) -> None:
+    """Maestro chooses where it puts the recording and the screenshots."""
+    recording = out / 'recording.mp4'
+    recorded = [path for root in (out, FLOWS) for path in root.rglob('recording.mp4') if path != recording]
+    if recorded:
+        _ = recorded[0].replace(recording)
+    screenshots = [path for root in (out / 'report', FLOWS) for path in root.rglob('*.png')]
+    for screenshot in screenshots:
+        if 'takeScreenshot' in str(screenshot):
+            _ = screenshot.replace(out / screenshot.name)
+
+
+def main() -> None:
+    options = cast(Callable[..., Options], tyro.cli)(Options, prog='ui-flow.py', description=__doc__)
+    if options.platform == 'android' and not options.serial:
+        sys.exit('which Android device? Name it with --serial')
+
+    out = Path('.tmp/ui').absolute() / options.platform
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+
+    print(f'Walking {options.app_id} through {FLOWS}/flow.yaml on {options.platform}', flush=True)
+    status = walk(options, out)
+    # A freshly booted emulator can drop off `adb` once, as the first app
+    # starts. That failure and no other earns a second walk.
+    if status != 0 and options.platform == 'android' and 'device offline' in log_of(out):
+        print('The emulator dropped off adb; waiting for it and walking once more', flush=True)
+        if run(['adb', '-s', options.serial, 'wait-for-device'], check=False) == 0:
+            time.sleep(SETTLES_WITHIN_SECONDS)
+            status = walk(options, out)
+
+    collect(out)
+    for path in sorted(path for path in out.rglob('*') if path.is_file()):
+        print(f'{path.stat().st_size:>12,}  {path.relative_to(out)}')
+
+    if status != 0:
+        # Maestro prints only the step that failed; the reason is in its log.
+        telling = [line for line in log_of(out).splitlines() if not re.search(r' (DEBUG|TRACE) ', line)]
+        print('\n'.join(telling[-LOG_LINES_SHOWN:]))
+        sys.exit(status)
+    recording = out / 'recording.mp4'
+    if not recording.is_file() or recording.stat().st_size == 0:
+        sys.exit(f'the walk passed but left no recording at {recording}')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

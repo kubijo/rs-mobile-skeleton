@@ -41,25 +41,27 @@ class BleCentral(
     private val adapter: BluetoothAdapter? =
         context.getSystemService(BluetoothManager::class.java)?.adapter
     private val links = mutableMapOf<ReaderId, GattLink>()
-    private var scanning = false
+    private var scan: Scan? = null
 
-    private val heard =
-        object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val seen =
-                    LabEvent.ReaderSeen(
-                        reader = ReaderId(result.device.address),
-                        name = result.scanRecord?.deviceName,
-                        manufacturer = result.scanRecord?.manufacturer(),
-                        rssi = SignalStrength.reported(result.rssi) ?: return,
-                    )
-                main.post { report(seen) }
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                main.post { report(LabEvent.BluetoothChanged(Radio.OFF)) }
-            }
+    /** One for each scan, so that a late report from an earlier one can be told apart. */
+    private inner class Scan : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            relay(
+                LabEvent.ReaderSeen(
+                    reader = ReaderId(result.device.address),
+                    name = result.scanRecord?.deviceName,
+                    manufacturer = result.scanRecord?.manufacturer(),
+                    rssi = SignalStrength.reported(result.rssi) ?: return,
+                )
+            )
         }
+
+        override fun onScanFailed(errorCode: Int) = relay(LabEvent.ScanFailed(reason(errorCode)))
+
+        private fun relay(event: LabEvent) {
+            main.post { if (scan === this) report(event) }
+        }
+    }
 
     private val readRssi =
         object : Runnable {
@@ -75,6 +77,7 @@ class BleCentral(
             permissions().any {
                 context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
             } -> Radio.UNAUTHORIZED
+
             adapter.isEnabled -> Radio.ON
             else -> Radio.OFF
         }
@@ -87,18 +90,19 @@ class BleCentral(
                 .build()
         val settings =
             ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter), settings, heard)
-        scanning = true
+        stopScan()
+        scan = Scan().also { scanner.startScan(listOf(filter), settings, it) }
     }
 
     fun stopScan() {
-        if (!scanning) return
-        scanning = false
-        adapter?.bluetoothLeScanner?.stopScan(heard)
+        val stopped = scan ?: return
+        scan = null
+        adapter?.bluetoothLeScanner?.stopScan(stopped)
     }
 
     fun connect(reader: ReaderId, within: Duration) {
         val device = adapter?.getRemoteDevice(reader.text) ?: return
+        links[reader]?.close(atOnce = true)
         val link = GattLink(reader, identifiers, main, ::relay)
         links[reader] = link
         link.open(context, device, within)
@@ -125,16 +129,24 @@ class BleCentral(
     fun close() {
         stopScan()
         main.removeCallbacks(readRssi)
-        links.values.toList().forEach(GattLink::close)
+        links.values.forEach { it.close(atOnce = true) }
         links.clear()
     }
 
-    private fun relay(event: LabEvent) {
+    /**
+     * A link left over from before Bluetooth was switched off can still report after another one to
+     * the same reader has replaced it.
+     *
+     * That says nothing about the new one.
+     */
+    private fun relay(link: GattLink, event: LabEvent) {
         main.post {
-            if (event is LabEvent.ReaderDropped || event is LabEvent.ConnectFailed) {
-                links.remove(event.reader())
+            if (links[link.reader] === link) {
+                if (event is LabEvent.ReaderDropped || event is LabEvent.ConnectFailed) {
+                    links.remove(link.reader)
+                }
+                report(event)
             }
-            report(event)
         }
     }
 
@@ -162,9 +174,13 @@ private fun ScanRecord.manufacturer(): ByteArray? {
     return byteArrayOf(company.toByte(), (company shr Byte.SIZE_BITS).toByte()) + filed.valueAt(0)
 }
 
-private fun LabEvent.reader(): ReaderId? =
-    when (this) {
-        is LabEvent.ReaderDropped -> reader
-        is LabEvent.ConnectFailed -> reader
-        else -> null
+/** Why a scan failed, for the log. */
+private fun reason(errorCode: Int): String =
+    when (errorCode) {
+        ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "Android refused the app"
+        ScanCallback.SCAN_FAILED_INTERNAL_ERROR -> "internal error in Android"
+        ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED -> "this phone does not support it"
+        ScanCallback.SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES -> "too many scans on this phone"
+        ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY -> "started too often, wait a while"
+        else -> "code $errorCode"
     }

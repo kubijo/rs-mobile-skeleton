@@ -136,6 +136,17 @@ final class BleCentral: NSObject {
         failures[peripheral.reader] = reason
         manager?.cancelPeripheralConnection(peripheral)
     }
+
+    /// The core forgets every reader when Bluetooth goes.
+    /// Anything kept here would be taken for part of the next connection.
+    private func forgetConnections() {
+        for limit in limits.values {
+            limit.cancel()
+        }
+        limits.removeAll()
+        ready.removeAll()
+        failures.removeAll()
+    }
 }
 
 extension BleCentral: CBCentralManagerDelegate {
@@ -148,7 +159,10 @@ extension BleCentral: CBCentralManagerDelegate {
             case .unsupported: .unsupported
             default: .unknown
             }
-        MainActor.assumeIsolated { report(.bluetoothChanged(radio: radio)) }
+        MainActor.assumeIsolated {
+            if radio != .on { forgetConnections() }
+            report(.bluetoothChanged(radio: radio))
+        }
     }
 
     nonisolated func centralManager(

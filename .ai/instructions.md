@@ -33,6 +33,9 @@
 
 ## Shell commands and scripts
 
+- Unless explicitly instructed to, never force-push, and never propose, offer or ask about it, in any form: `--force`,
+  `--force-with-lease`, a `+` refspec, or through `gh`. Force-pushing is always the user's own to do. If a branch has
+  diverged from its remote, state that as an observation and stop.
 - Never create or modify files, tests included, with heredocs, multiline `python -c` or `bash -c`, or piped inline
   scripts.
 - Prefer existing commands and `just` recipes.

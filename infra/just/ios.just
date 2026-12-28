@@ -10,10 +10,13 @@ app := products / 'Build/Products/Debug-iphonesimulator/App.app'
 # Xcode's tools must not see the Nix shell, whose compiler settings are for macOS, not for a phone.
 xcode := 'env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin'
 
+# Has Python, but not Gradle and every Android library.
+script-shell := 'nix develop .#lean --command'
+
 # Refuse an Xcode other than the one `app.toml` names.
 [private]
 toolchain:
-    @{{ xcode }} infra/scripts/ios-xcode.sh "$(just dev config ios.xcode)"
+    @{{ script-shell }} infra/scripts/ios-xcode.py "$(just dev config ios.xcode)"
 
 [private]
 config: toolchain inputs
@@ -35,7 +38,7 @@ inputs:
 # Link the shared view for the simulator, or for the phone too when `slices` is `all`.
 [private]
 framework slices='simulator': toolchain inputs
-    @nix develop --command infra/scripts/ios-framework.sh {{ slices }} {{ generated }}/SkeletonUI.xcframework
+    @nix develop --command infra/scripts/ios-framework.py {{ slices }} {{ generated }}/SkeletonUI.xcframework
 
 # Generate the Xcode project from `apps/ios/project.yml` and `app.toml`.
 project slices='simulator': config icon (framework slices)
@@ -52,33 +55,68 @@ build: project
         ARCHS=arm64 \
         CODE_SIGNING_ALLOWED=NO
 
-# Build, install and start the app on a simulator, booting one if none is running.
-run: build
+# Build, install and start the app on `target`: `simulator`, or `device` for a plugged-in iPhone or iPad, by `name` or UDID if there are several. With none it asks.
+run target='' name='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target={{ quote(target) }}
+    if [ -z "$target" ] && [ -t 0 ]; then
+        PS3='Number: '
+        select target in simulator device; do
+            if [ -n "$target" ]; then break; fi
+        done
+    fi
+    case "$target" in
+        simulator)
+            if [ -n {{ quote(name) }} ]; then
+                echo 'Only a device can be named; this uses whichever simulator is running, or boots one.' >&2
+                exit 1
+            fi
+            just ios run-on-simulator
+            ;;
+        device) just ios run-on-device {{ quote(name) }} ;;
+        *)
+            echo "Name the target: \`simulator\` or \`device\`." >&2
+            exit 1
+            ;;
+    esac
+
+# Boots a simulator if none is running.
+[private]
+run-on-simulator: build
     #!/usr/bin/env bash
     set -euo pipefail
     id="$(just dev config app.id)"
-    device="$({{ xcode }} infra/scripts/ios-simulator.sh)"
+    device="$({{ script-shell }} infra/scripts/ios-simulator.py)"
     {{ xcode }} xcrun simctl install "$device" {{ app }}
     {{ xcode }} xcrun simctl launch "$device" "$id"
     {{ xcode }} open -a Simulator
 
-# Sign the app and put it on the plugged-in iPhone, or say what to do next. Never tried on a real phone.
-device: (project 'all')
+# Signs the app too, or says what to do next.
+[private]
+run-on-device name='': (project 'all')
     #!/usr/bin/env bash
     set -euo pipefail
     id="$(just dev config app.id)"
     team="$(just dev config ios.development_team)"
-    jq="$(nix develop .#lean --command sh -c 'command -v jq')"
-    {{ xcode }} JQ="$jq" DEVICE="${DEVICE:-}" infra/scripts/ios-device.sh "$id" "$team" apps/ios/App.xcodeproj .tmp/ios/device
+    name={{ quote(name) }}
+
+    # Joined by `=`, the device's name may start with a dash.
+    {{ script-shell }} infra/scripts/ios-device.py \
+        --app-id="$id" \
+        --team="$team" \
+        --project="apps/ios/App.xcodeproj" \
+        --products=".tmp/ios/device" \
+        --device="$name"
 
 # Walk the app through `infra/maestro/flow.yaml` on a headless simulator and record it into `.tmp/ui/ios`.
 test-ui: build
     #!/usr/bin/env bash
     set -euo pipefail
     id="$(just dev config app.id)"
-    device="$({{ xcode }} infra/scripts/ios-simulator.sh)"
+    device="$({{ script-shell }} infra/scripts/ios-simulator.py)"
     {{ xcode }} xcrun simctl install "$device" {{ app }}
-    nix develop .#ios-ui --command infra/scripts/ui-flow.sh ios "$id"
+    nix develop .#ios-ui --command infra/scripts/ui-flow.py ios "$id"
 
 # Remove what the build produced.
 clean:
