@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- What Android's settings call the card this app emulates. -->
+  <string name="lab_card">Wireless lab card</string>
+</resources>
