@@ -1,0 +1,11 @@
+App(
+    appid="lab_bridge",
+    name="Lab Bridge",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="lab_bridge_app",
+    requires=["gui", "bt"],
+    stack_size=4 * 1024,
+    fap_category="Tools",
+    fap_description="The wireless lab's radios, driven over USB by the harness",
+    fap_version="0.1",
+)

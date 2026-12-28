@@ -1,0 +1,34 @@
+[package]
+name = "lab-harness"
+description = "The wireless lab's reader, played from a terminal through a radio bridge."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+crossterm = "0.29"
+# The Flipper's remote-control protocol over USB.
+flipper-rpc = { version = "0.9.5", default-features = false, features = ["proto"] }
+getrandom = "0.3"
+prost = "0.14"
+lab-protocol = { path = "../lab-protocol" }
+ratatui = "0.30"
+# Without its default features it needs no system library.
+serialport = { version = "4", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+bluer = { version = "0.17", features = ["bluetoothd"] }
+# Built from its source, so that no system library is needed.
+dbus = { version = "0.9", features = ["vendored"] }
+futures = "0.3"
+tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+indoc = { workspace = true }
+# The phone's side of every exchange.
+skeleton-core = { path = "../core" }
+
+[lints]
+workspace = true
