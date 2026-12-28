@@ -1,0 +1,5 @@
+# What this project changes in SwiftLint's default rules.
+identifier_name:
+  # The core's own name for a timer's identifier.
+  excluded:
+    - id
