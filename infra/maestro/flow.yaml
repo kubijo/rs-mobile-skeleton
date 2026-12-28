@@ -1,0 +1,56 @@
+# One walk through the app, for both platforms.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- startRecording: recording
+
+- assertVisible: Locked
+- assertVisible: "Unlocks: 0"
+- takeScreenshot: 1-key-locked
+
+- tapOn: Unlock
+- assertVisible: Unlocked
+- assertVisible: "Unlocks: 1"
+- takeScreenshot: 2-key-unlocked
+
+# Closing it early cancels the timer.
+- tapOn: Lock now
+- assertVisible: Locked
+
+# Left alone, it closes when the timer fires.
+- tapOn: Unlock
+- assertVisible: Unlocked
+- extendedWaitUntil:
+    visible: Locked
+    timeout: 20000
+- assertVisible: "Unlocks: 2"
+
+- tapOn: About
+- assertVisible: About this app
+- assertVisible: "Appearance: Auto"
+- takeScreenshot: 3-about
+
+# A setting is applied at once.
+- tapOn: Dark
+- assertVisible: "Appearance: Dark"
+- takeScreenshot: 4-about-dark
+- tapOn: Key
+- assertVisible: "Unlocks: 2"
+
+- stopRecording
+
+# The setting survives a restart.
+- launchApp
+- assertVisible: Locked
+- waitForAnimationToEnd
+- takeScreenshot: 5-key-dark
+- tapOn: About
+- assertVisible: "Appearance: Dark"
+
+# Last, because it can make iOS ask for Bluetooth,
+# and a walk has nobody to answer.
+- tapOn: Lab
+- assertVisible: Wireless lab
+- waitForAnimationToEnd
+- takeScreenshot: 6-lab-dark
