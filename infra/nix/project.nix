@@ -59,7 +59,12 @@ nix-tools.lib.configure {
       configFile = ../../rustfmt.toml;
     };
     xml = true;
-    svg = true;
+    # svgo optimises as it formats, and puts all on one line unless told not to.
+    svg.extraOptions = [
+      "--multipass"
+      "--pretty"
+      "--indent=4"
+    ];
     python = true;
     ignoreFile.patterns = [ "**/.gitignore" ];
     extraFormatters = {

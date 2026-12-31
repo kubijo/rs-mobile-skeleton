@@ -45,5 +45,5 @@ class SettingsModel(private val store: SettingsStore) {
         return step.settings
     }
 
-    internal fun close() = preferences.close()
+    fun close() = preferences.close()
 }

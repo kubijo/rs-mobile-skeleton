@@ -16,7 +16,7 @@ plugins {
 val inputs: File = rootDir.parentFile.resolve(".tmp/shared/inputs").canonicalFile
 
 if (!inputs.resolve("app.properties").isFile) {
-    error("nothing from Nix at $inputs: run `just android inputs` or `just ios inputs`")
+    error("nothing from Nix at $inputs: run `just android::inputs` or `just ios::inputs`")
 }
 
 // `app.toml`, by `section.key`. Not read with `load`,

@@ -12,7 +12,7 @@ import skeleton.core.Theme
 val LocalTheme = staticCompositionLocalOf<Theme> { error("nothing around this gives it a theme") }
 
 @Composable
-internal fun Themed(theme: Theme, content: @Composable () -> Unit) {
+fun Themed(theme: Theme, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTheme provides theme) {
         MaterialTheme(colorScheme = remember(theme) { theme.forMaterial() }) {
             FocusRings(outer = theme.focused, inner = theme.background, content)

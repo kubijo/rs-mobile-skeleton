@@ -39,9 +39,18 @@
 - Never create or modify files, tests included, with heredocs, multiline `python -c` or `bash -c`, or piped inline
   scripts.
 - Prefer existing commands and `just` recipes.
+- Always join a `just` module and its recipe with `::`, as in `just dev::validate`, never with a space. This holds
+  everywhere: commands, recipes, scripts, CI, docs, comments and messages.
 - Give each `just` recipe exactly one comment line, because `just --list` shows only the last one.
 - Write a script with real logic in typed Python, with `tyro` for its options. Its dependencies go in `pyproject.toml`.
 - Before a long-running or heavy command, show it and wait for the user to choose who runs it. Silence is not approval.
+- Run a heavy command, such as a build, an emulator or a decompiler, in a unit of its own with caps on memory and CPU,
+  so that if it runs out of memory only it dies, not the session that started it. With systemd that is
+  `systemd-run --user --scope --collect` with `-p MemoryMax=8G`, `-p MemorySwapMax=0`, `-p CPUQuota=800%` (eight cores)
+  and `-p OOMPolicy=kill`. Fit the numbers to the job and to what is free. A tool's own limit, such as `-Xmx`, covers
+  only part of what it uses, so rely on it alone only where the system offers nothing better, as on macOS.
+- A daemon that is already running works outside the unit. Turn it off, as with Gradle's `--no-daemon`, or limit it on
+  its own side, as with Nix's `--max-jobs` and `--cores`.
 - Do not commit or push unless explicitly requested.
 - Keep CI YAML declarative. Put orchestration and branching in `just` recipes; pass parameters from the workflow.
 

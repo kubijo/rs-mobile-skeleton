@@ -37,13 +37,13 @@ Bluetooth works on the phone and both tablets, and its NFC on the phone. Its ult
 Every tool but Xcode comes from the flake. With [nix-direnv](https://github.com/nix-community/nix-direnv), entering the
 directory loads the shell; without it, the recipes enter it themselves.
 
-`just` lists every recipe. `just android run emulator` is the quickest way to see the app.
+`just` lists every recipe. `just android::run emulator` is the quickest way to see the app.
 
-For completion and errors in an editor, run `just dev editor` and restart its Kotlin language server. Do so again after
-`just dev lock` or a change to the core's interface. Zed is told where the build is by `.zed/settings.json`. Elsewhere,
+For completion and errors in an editor, run `just dev::editor` and restart its Kotlin language server. Do so again after
+`just dev::lock` or a change to the core's interface. Zed is told where the build is by `.zed/settings.json`. Elsewhere,
 give the server the same `projects` option or open `apps/` by itself.
 
-`just android view` shows a device's screen here. On a television the arrows and Enter are its remote control, left
+`just android::view` shows a device's screen here. On a television the arrows and Enter are its remote control, left
 Alt+H is Home and left Alt+B is Back.
 
 ## What Nix does not pin

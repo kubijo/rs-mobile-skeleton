@@ -55,12 +55,7 @@ internal fun Section(
  * words too.
  */
 @Composable
-internal fun Toggle(
-    label: String,
-    on: Boolean,
-    enabled: Boolean = true,
-    onChange: (Boolean) -> Unit,
-) {
+fun Toggle(label: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.widerBy(8.dp)
             .fillMaxWidth()

@@ -1,0 +1,11 @@
+scene_globs = ["*.scene.rs"]
+title = "Skeleton"
+id = "rs-mobile-skeleton"
+
+[kotlin]
+project = "../apps"
+module = ":catalog"
+jdk.env = "JAVA_HOME"
+gradle.env = "GRADLE"
+# Where JNA finds the Rust core.
+jvm_args = ["-Djna.library.path={config_dir}/../.tmp/shared/inputs/host"]

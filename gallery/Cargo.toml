@@ -1,0 +1,43 @@
+[package]
+name = "skeleton-gallery"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+path = "lib.rs"
+# What `--hot` replaces while the window stays open.
+crate-type = ["dylib"]
+
+[[bin]]
+name = "skeleton-gallery"
+path = "main.rs"
+
+[[test]]
+name = "scenes"
+path = "tests/scenes.rs"
+harness = false
+
+[dependencies]
+gallery = { git = "https://github.com/kubijo/rs-gallery", tag = "v0.18.0", features = ["kotlin"] }
+serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+gallery-build = { git = "https://github.com/kubijo/rs-gallery", tag = "v0.18.0" }
+
+# A workspace of its own: what gallery needs
+# stays out of the core's lock and its Nix build.
+[workspace]
+
+# What encodes the video of a play
+# that fails, too slow otherwise.
+[profile.dev.package]
+egui_kittest = { opt-level = 2 }
+fdeflate = { opt-level = 2 }
+rusty_h264-accel = { opt-level = 3 }
+rusty_h264-common = { opt-level = 3 }
+rusty_h264-decoder = { opt-level = 3 }
+rusty_h264-encoder = { opt-level = 3 }
+yuv = { opt-level = 3 }
+png = { opt-level = 2 }

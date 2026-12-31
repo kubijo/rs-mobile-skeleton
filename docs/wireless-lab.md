@@ -143,7 +143,7 @@ that, which nothing here has tried.
 With the Stella, the harness can write every reading to a new file as it comes in. It never overwrites one.
 
 ```bash
-just lab run-stella PORT --record .tmp/signal/hallway.csv
+just lab::run-stella PORT --record .tmp/signal/hallway.csv
 ```
 
 | Measure       | What it is                                                 | How often           |
@@ -156,7 +156,7 @@ Each row also has the seconds since the start, the phone, and the place. Press `
 `--plain`, to say where the phone is, such as "3 m, back pocket". The words go with every reading from then on.
 
 Only a connected phone is measured, so choose "in range" on the lab screen. The harness looks for readings every 50 ms,
-and the times are no finer than that. `just lab run-simulated --record PATH` tries all this without hardware.
+and the times are no finer than that. `just lab::run-simulated --record PATH` tries all this without hardware.
 
 ## What has been tried
 

@@ -16,7 +16,7 @@ script-shell := 'nix develop .#lean --command'
 # Refuse an Xcode other than the one `app.toml` names.
 [private]
 toolchain:
-    @{{ script-shell }} infra/scripts/ios-xcode.py "$(just dev config ios.xcode)"
+    @{{ script-shell }} infra/scripts/ios-xcode.py "$(just dev::config ios.xcode)"
 
 [private]
 config: toolchain inputs
@@ -72,9 +72,9 @@ run target='' name='':
                 echo 'Only a device can be named; this uses whichever simulator is running, or boots one.' >&2
                 exit 1
             fi
-            just ios run-on-simulator
+            just ios::run-on-simulator
             ;;
-        device) just ios run-on-device {{ quote(name) }} ;;
+        device) just ios::run-on-device {{ quote(name) }} ;;
         *)
             echo "Name the target: \`simulator\` or \`device\`." >&2
             exit 1
@@ -86,7 +86,7 @@ run target='' name='':
 run-on-simulator: build
     #!/usr/bin/env bash
     set -euo pipefail
-    id="$(just dev config app.id)"
+    id="$(just dev::config app.id)"
     device="$({{ script-shell }} infra/scripts/ios-simulator.py)"
     {{ xcode }} xcrun simctl install "$device" {{ app }}
     {{ xcode }} xcrun simctl launch "$device" "$id"
@@ -97,8 +97,8 @@ run-on-simulator: build
 run-on-device name='': (project 'all')
     #!/usr/bin/env bash
     set -euo pipefail
-    id="$(just dev config app.id)"
-    team="$(just dev config ios.development_team)"
+    id="$(just dev::config app.id)"
+    team="$(just dev::config ios.development_team)"
     name={{ quote(name) }}
 
     # Joined by `=`, the device's name may start with a dash.
@@ -113,7 +113,7 @@ run-on-device name='': (project 'all')
 test-ui: build
     #!/usr/bin/env bash
     set -euo pipefail
-    id="$(just dev config app.id)"
+    id="$(just dev::config app.id)"
     device="$({{ script-shell }} infra/scripts/ios-simulator.py)"
     {{ xcode }} xcrun simctl install "$device" {{ app }}
     nix develop .#ios-ui --command infra/scripts/ui-flow.py ios "$id"

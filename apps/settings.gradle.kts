@@ -22,3 +22,10 @@ include(":ui")
 if (rootDir.parentFile.resolve(".tmp/android/inputs/jniLibs").isDirectory) {
     include(":android")
 }
+
+// Its build script asks Cargo where gallery is,
+// which no other build should wait for.
+// `gallery` always sets this property.
+if (providers.gradleProperty("gallery.report").isPresent) {
+    include(":catalog")
+}
