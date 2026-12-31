@@ -89,7 +89,7 @@ class KeyModel(private val scope: CoroutineScope) {
         }
     }
 
-    internal fun close() = core.close()
+    fun close() = core.close()
 }
 
 /** Shared, because on Android an old and a new screen can both tick the same [Lab] for a while. */
@@ -126,5 +126,5 @@ class LabModel(private val lab: Lab, private val platform: LabPlatform) {
         step.effects.forEach { effect: LabEffect -> platform.perform(effect) }
     }
 
-    internal fun close() = platform.close()
+    fun close() = platform.close()
 }

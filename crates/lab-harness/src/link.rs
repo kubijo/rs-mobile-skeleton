@@ -196,7 +196,7 @@ impl Bridge for Simulated {
     }
 }
 
-/// Where `just lab install-flipper` puts the bridge app.
+/// Where `just lab::install-flipper` puts the bridge app.
 pub const DEFAULT_APP: &str = "/ext/apps/Tools/lab_bridge.fap";
 
 const BAUD: u32 = 115_200;
@@ -470,7 +470,7 @@ fn refusal(status: i32) -> String {
         }
         // What it answers when there is no app of that name.
         Ok(CommandStatus::ErrorInvalidParameters) => {
-            "the bridge app is not on the device; `just lab install-flipper` puts it there"
+            "the bridge app is not on the device; `just lab::install-flipper` puts it there"
                 .to_owned()
         }
         Ok(known) => format!("the device refused a request with {}", known.as_str_name()),

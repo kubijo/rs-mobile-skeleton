@@ -22,8 +22,8 @@ run target='':
     set -euo pipefail
     serial="$(nix develop --command infra/scripts/android-target.py {{ quote(target) }})"
     if [ -z "$serial" ]; then exit; fi # It was asked for its help.
-    just android build
-    id="$(just dev config app.id)"
+    just android::build
+    id="$(just dev::config app.id)"
     nix develop --command adb -s "$serial" install -r {{ apk }}
     nix develop --command adb -s "$serial" shell am start -n "$id/skeleton.shell.MainActivity"
 
@@ -52,10 +52,10 @@ lint *args: inputs
 test-ui:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{ ui-shell }} just android build
+    {{ ui-shell }} just android::build
     serial="$({{ ui-shell }} infra/scripts/android-emulator.py)"
     {{ ui-shell }} adb -s "$serial" install -r {{ apk }}
-    {{ ui-shell }} infra/scripts/ui-flow.py android "$(just dev config app.id)" --serial "$serial"
+    {{ ui-shell }} infra/scripts/ui-flow.py android "$(just dev::config app.id)" --serial "$serial"
 
 # Remove what the build produced.
 clean:

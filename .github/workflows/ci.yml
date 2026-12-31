@@ -33,11 +33,11 @@ jobs:
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       # The recipe listing is itself a recipe.
       - run: nix develop .#lean --command just
-      - run: nix develop .#lean --command just dev lint-rust
-      - run: nix develop .#lean --command just dev test-rust
-      - run: nix develop .#lean --command just dev bindings
+      - run: nix develop .#lean --command just dev::lint-rust
+      - run: nix develop .#lean --command just dev::test-rust
+      - run: nix develop .#lean --command just dev::bindings
       # The iOS core needs nothing of Apple's, and this runs on every pull request.
-      - run: nix develop .#lean --command just ios inputs
+      - run: nix develop .#lean --command just ios::inputs
   bridge:
     runs-on: ubuntu-latest
     steps:
@@ -47,13 +47,13 @@ jobs:
           cachix-name: ${{ vars.CACHIX_CACHE }}
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: nix build .#lab-harness
-      - run: nix develop .#flipper --command just lab build-flipper
+      - run: nix develop .#flipper --command just lab::build-flipper
       - uses: actions/upload-artifact@v7
         with:
           name: lab-bridge
           path: .tmp/lab-bridge/*.fap
           if-no-files-found: error
-      - run: nix develop .#lean --command just lab build-stella
+      - run: nix develop .#lean --command just lab::build-stella
       - uses: actions/upload-artifact@v7
         with:
           name: stella-bridge
@@ -71,9 +71,9 @@ jobs:
         with:
           cachix-name: ${{ vars.CACHIX_CACHE }}
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix develop --command just android build
-      - run: nix develop --command just android lint
-      - run: nix develop --command just dev test-screens
+      - run: nix develop --command just android::build
+      - run: nix develop --command just android::lint
+      - run: nix develop --command just dev::test-screens
       - id: app
         uses: actions/upload-artifact@v7
         with:
@@ -81,7 +81,7 @@ jobs:
           path: apps/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - run: infra/scripts/ci-enable-kvm.sh
-      - run: nix develop --command just android test-ui
+      - run: nix develop --command just android::test-ui
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
@@ -111,7 +111,7 @@ jobs:
         with:
           cachix-name: ${{ vars.CACHIX_CACHE }}
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix develop .#lean --command just ios build
+      - run: nix develop .#lean --command just ios::build
       # Unzipped, it can be dropped on a running simulator.
       - id: app
         uses: actions/upload-artifact@v7
@@ -119,7 +119,7 @@ jobs:
           name: ios-simulator-app
           path: .tmp/ios/build/Build/Products/Debug-iphonesimulator/App.app
           if-no-files-found: error
-      - run: nix develop .#lean --command just ios test-ui
+      - run: nix develop .#lean --command just ios::test-ui
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

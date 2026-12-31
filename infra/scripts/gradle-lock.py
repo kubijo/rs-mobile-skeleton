@@ -15,15 +15,15 @@ from pathlib import Path
 from apple import link_konan_dependencies, xcode_first
 from running import run
 
-# Both systems build the Android app and run the desktop tests.
-TASKS = [':android:assembleDebug', ':android:lintDebug', ':ui:jvmTest']
+# Both systems build the Android app and the catalog, and run the desktop tests.
+TASKS = [':android:assembleDebug', ':android:lintDebug', ':ui:jvmTest', ':catalog:galleryReport']
 IOS_TASKS = [':ui:linkDebugFrameworkIosSimulatorArm64', ':ui:linkDebugFrameworkIosArm64']
 
 
 def required(variable: str) -> str:
     value = os.environ.get(variable)
     if not value:
-        sys.exit(f"{variable} is not set: run this through 'just dev lock'")
+        sys.exit(f"{variable} is not set: run this through 'just dev::lock'")
     return value
 
 
@@ -62,6 +62,8 @@ def main() -> None:
         *('--task', ','.join(tasks)),
         '--',
         f'-Pandroid.aapt2FromMavenOverride={aapt2}',
+        # Without it the build leaves the catalog out.
+        f'-Pgallery.report={resolved / "report.json"}',
     ]
     _ = run(command, env=env)
     _ = shutil.move(resolved / 'gradle.lock', lock)

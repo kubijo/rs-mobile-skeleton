@@ -19,10 +19,10 @@ the shared module's iOS side, add the label for one run.
 Bluetooth and NFC work on one Android phone, and Bluetooth on an Android tablet and an iPad. The lab's notes say
 [what has been tried, and where to look first](wireless-lab.md#what-has-been-tried) when something fails. What is left:
 
-1. `just lab run-flipper`, with the app on an iPhone: Bluetooth through the Flipper.
-2. `just lab install-stella PORT`, then `just lab run-stella PORT`: ranging. Check the distance against a tape measure,
-   since the unit the board reports in is an assumption. Then authenticate on an Android phone and see in the log that
-   it leaves well under a second after the verdict.
+1. `just lab::run-flipper`, with the app on an iPhone: Bluetooth through the Flipper.
+2. `just lab::install-stella PORT`, then `just lab::run-stella PORT`: ranging. Check the distance against a tape
+   measure, since the unit the board reports in is an assumption. Then authenticate on an Android phone and see in the
+   log that it leaves well under a second after the verdict.
 3. The same with `--record .tmp/signal/NAME.csv`: [a recorded walk](wireless-lab.md#recording-a-walk).
 
 ## Settle what pocket entry needs

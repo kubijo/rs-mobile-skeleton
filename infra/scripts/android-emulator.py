@@ -39,7 +39,7 @@ def say(words: str) -> None:
 def required(variable: str) -> str:
     value = os.environ.get(variable)
     if not value:
-        sys.exit(f"{variable} is not set: run this through 'just android run emulator' or 'just android test-ui'")
+        sys.exit(f"{variable} is not set: run this through 'just android::run emulator' or 'just android::test-ui'")
     return value
 
 

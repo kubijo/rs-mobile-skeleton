@@ -203,7 +203,7 @@ def ask(devices: Sequence[Device]) -> Device:
         stop(
             'More than one device fits:',
             listed(labels(devices)),
-            f'Pick one, for example: just ios run device {shlex.quote(first.udid if shared else first.name)}',
+            f'Pick one, for example: just ios::run device {shlex.quote(first.udid if shared else first.name)}',
         )
     print('Which device?')
     for number, label in enumerate(labels(devices), start=1):

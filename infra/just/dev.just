@@ -27,7 +27,7 @@ test-rust:
 
 # Test the shared screens without opening a window, and leave a picture of each in `apps/ui/build/screens`.
 test-screens:
-    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }} inputs
+    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }}::inputs
     @just in-shell gradle --project-dir apps --no-daemon :ui:jvmTest
 
 # Report which tracked files no formatter, linter or test covers.
@@ -36,7 +36,7 @@ coverage *args:
 
 # Give an editor's Kotlin language server the flake's Gradle and the build's inputs.
 editor:
-    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }} inputs
+    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }}::inputs
     @nix build .#editor-gradle --out-link .tmp/editor-gradle
     @mkdir -p apps/gradle/wrapper
     @install -m 644 .tmp/editor-gradle/gradle-wrapper.properties apps/gradle/wrapper/
@@ -73,5 +73,5 @@ upgrade-python *args:
 
 # Rewrite this system's Gradle lock, after changing a version in `apps/gradle/libs.versions.toml`.
 lock:
-    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }} inputs
+    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }}::inputs
     @nix develop .#gradle-lock --command infra/scripts/gradle-lock.py

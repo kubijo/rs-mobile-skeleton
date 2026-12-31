@@ -40,8 +40,8 @@ private const val LOG_LINES_SHOWN = 30
 @Composable
 fun LabScreen(model: LabModel, layout: AppLayout) {
     val view = model.view
-    LaunchedEffect(Unit) { model.refreshRadios() }
-    LaunchedEffect(view.scanning) {
+    LaunchedEffect(model) { model.refreshRadios() }
+    LaunchedEffect(model, view.scanning) {
         while (model.view.scanning) {
             delay(1.seconds)
             model.tick()

@@ -18,6 +18,7 @@ let
       emulator ? false,
       view ? false,
       lock ? false,
+      catalog ? false,
       # Gradle, and with it every Android library.
       build ? true,
     }:
@@ -53,6 +54,16 @@ let
             # Where editors look for it.
             if [ -e pyproject.toml ]; then
               ln -sfT ${python.environment} .venv
+            fi
+          ''
+          + lib.optionalString (catalog && isLinux) ''
+            # NVIDIA's driver has to match the host's kernel module, so it is the host's.
+            # Only its own files are linked, as the rest beside them would replace Nix's.
+            nvidia=$(/sbin/ldconfig -p 2>/dev/null | sed -n 's/.*libGLX_nvidia\.so\.0 (libc6,[^ )]*64.*) => //p' | head -n 1)
+            if [ -n "$nvidia" ] && [ -e pyproject.toml ]; then
+              mkdir -p .tmp/nvidia
+              ln -sf "$(dirname "$nvidia")"/lib*nvidia*.so* .tmp/nvidia/
+              export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$PWD/.tmp/nvidia"
             fi
           '';
           ANDROID_HOME = sdk.home;
@@ -97,12 +108,52 @@ let
         ];
         DESKTOP_FONTS = pkgs.makeFontsConf { fontDirectories = [ pkgs.roboto ]; };
       }
+      // lib.optionalAttrs catalog {
+        # The runtimes `gallery/gallery.toml` names.
+        JAVA_HOME = gradle.jdk.home;
+        GRADLE = lib.getExe gradle.command;
+      }
+      // lib.optionalAttrs (catalog && isLinux) {
+        # What gallery's window, Skia and the NVIDIA driver open as they run.
+        # Under X11 that driver crashes without libxcb's `libxcb-glx.so.0`.
+        LD_LIBRARY_PATH = lib.makeLibraryPath [
+          pkgs.libGL
+          pkgs.libxkbcommon
+          pkgs.wayland
+          pkgs.vulkan-loader
+          pkgs.libx11
+          pkgs.libxcb
+          pkgs.libxcursor
+          pkgs.libxext
+          pkgs.libxi
+          pkgs.libxrandr
+          pkgs.libdrm
+          pkgs.fontconfig
+          pkgs.stdenv.cc.cc
+        ];
+        # Outside NixOS the host's own drivers are not found.
+        # The last of Mesa's draws on the CPU, for a machine without a GPU.
+        VK_ADD_DRIVER_FILES =
+          lib.concatMapStringsSep ":"
+            (
+              driver:
+              "${pkgs.mesa}/share/vulkan/icd.d/${driver}_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json"
+            )
+            [
+              "radeon"
+              "intel"
+              "intel_hasvk"
+              "nouveau"
+              "lvp"
+            ];
+      }
     );
 in
 {
   default = shellFor { };
   lean = shellFor { build = false; };
   gradle-lock = shellFor { lock = true; };
+  gallery = shellFor { catalog = true; };
   android-view = shellFor { view = true; };
   android-ui = shellFor {
     ui = true;

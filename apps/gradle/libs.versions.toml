@@ -1,4 +1,4 @@
-# After a change here run `just dev lock`, or the build will not find the new version.
+# After a change here run `just dev::lock`, or the build will not find the new version.
 # Linux locks the Android app and the desktop, a Mac the iOS framework,
 # so a version that both use needs it run on both.
 
