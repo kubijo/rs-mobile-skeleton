@@ -97,8 +97,6 @@
               android
               ;
           };
-          flipper = import ./infra/nix/flipper.nix { inherit lib pkgs; };
-          stella = import ./infra/nix/stella.nix { inherit lib pkgs python; };
           project = import ./infra/nix/project.nix {
             inherit
               self
@@ -128,15 +126,10 @@
             rust.packages
             // platformInputs.packages
             // gradle.packages
-            // flipper.packages
-            // stella.packages
             // {
               gh-pr-artifact = pkgs.callPackage ./infra/nix/gh-pr-artifact.nix { };
             };
-          devShells = shells // {
-            flipper = flipper.shell;
-            stella = stella.shell;
-          };
+          devShells = shells;
         }
       );
       pick = output: lib.mapAttrs (_: outputs: outputs.${output}) perSystem;

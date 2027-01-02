@@ -4,11 +4,11 @@ use crate::globals::Globals;
 
 scene_meta! { title: "Parts" }
 
-const SCREENS: [&str; 3] = ["KEY", "LAB", "ABOUT"];
+const SCREENS: [&str; 3] = ["TIMER", "HISTORY", "ABOUT"];
 
 #[scene]
 fn toggle(ctx: &mut SceneCtx, ui: &mut Ui, globals: &Globals) {
-    let label = ctx.text("label", "Scan for readers").get();
+    let label = ctx.text("label", "Tell me when it ends").get();
     let on = ctx.toggle("on", false);
     let enabled = ctx.toggle("enabled", true).get();
     let args = args! {
@@ -41,7 +41,7 @@ fn a_click_switches_it(p: &mut Play) -> PlayResult {
 #[play(tab_bar)]
 fn a_click_selects_a_tab(p: &mut Play) -> PlayResult {
     let tab = |name| By::new().role(Role::Tab).label(name);
-    p.expect(tab("Key")).to_be_selected()?;
+    p.expect(tab("Timer")).to_be_selected()?;
     p.click(tab("About"))?;
     p.expect(tab("About")).to_be_selected()
 }

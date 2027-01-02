@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,23 +25,20 @@ import androidx.compose.ui.unit.dp
 /** Material's own for the words of a disabled control. */
 private const val DISABLED_ALPHA = 0.38f
 
-/** Things that belong together, under a title. [action] goes beside the title. */
+/** Things that belong together, under a title. */
 @Composable
 internal fun Section(
     title: String,
-    action: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = LocalTheme.current.raised,
     ) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                action()
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }

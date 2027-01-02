@@ -30,7 +30,3 @@ apps/local.properties
 apps/ios/App.xcodeproj/
 apps/ios/Assets.xcassets/AppIcon.appiconset/icon.png
 apps/ios/Generated/
-
-# The bridge app's build output and the editor settings its build tool writes
-firmware/flipper/**/.vscode/
-firmware/flipper/**/dist/

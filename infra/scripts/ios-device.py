@@ -241,15 +241,14 @@ def advice(errors: Sequence[str], app_id: str, team: Team) -> list[str]:
             "with 'Always Allow'."
         ),
         r'no account for team': f'Xcode is not signed in to team {team}: add its account in Xcode > Settings > Accounts.',
-        r'failed to register bundle identifier|cannot be registered': (
+        r'failed to register bundle identifier|cannot be registered|group with identifier .* is not available': (
             f'Apple would not register {app_id} to your team: change app.id in app.toml to one of your own.'
         ),
-        r'developer mode': 'Developer Mode is off on the device: Settings > Privacy & Security > Developer Mode.',
-        # And not a file's name, which ends in `.entitlements`.
-        r'entitlement\b': (
-            'The team may not sign an entitlement the app asks for. With ios.card_emulation set in\n'
-            'app.toml that is the card emulation one, which Apple grants on application; unset it.'
+        r'do(es)? not support the app groups capability': (
+            'This team may not share files between the app and its widgets. Take both `entitlements` out of\n'
+            'apps/ios/project.yml: the app then keeps its files to itself, and its widgets say so.'
         ),
+        r'developer mode': 'Developer Mode is off on the device: Settings > Privacy & Security > Developer Mode.',
         r'maximum (number of|app id limit)': (
             'A free team may register only a few apps and devices a week; wait, or use another identifier.'
         ),

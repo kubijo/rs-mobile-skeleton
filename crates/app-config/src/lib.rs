@@ -63,7 +63,6 @@ pub struct Android {
 pub struct Ios {
     pub deployment_target: String,
     pub development_team: String,
-    pub card_emulation: bool,
     pub xcode: String,
 }
 
@@ -143,7 +142,6 @@ impl AppConfig {
             ("android.ndk", self.android.ndk.clone()),
             ("ios.deployment_target", self.ios.deployment_target.clone()),
             ("ios.development_team", self.ios.development_team.clone()),
-            ("ios.card_emulation", self.ios.card_emulation.to_string()),
             ("ios.xcode", self.ios.xcode.clone()),
             ("icon.source", self.icon.source.clone()),
         ]
@@ -349,7 +347,6 @@ ndk = "30.0.16248370"
 [ios]
 deployment_target = "17.0"
 development_team = ""
-card_emulation = false
 xcode = "26"
 
 [icon]
@@ -482,7 +479,7 @@ source = "assets/icon.svg"
             lines.contains(&"android.build_tools=36.0.0"),
             "{properties}"
         );
-        assert_eq!(lines.len(), 15);
+        assert_eq!(lines.len(), 14);
     }
 
     #[test]

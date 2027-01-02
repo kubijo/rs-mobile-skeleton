@@ -73,5 +73,5 @@ upgrade-python *args:
 
 # Rewrite this system's Gradle lock, after changing a version in `apps/gradle/libs.versions.toml`.
 lock:
-    @just {{ if os() == 'macos' { 'ios' } else { 'android' } }}::inputs
+    @just android::inputs {{ if os() == 'macos' { 'ios::inputs' } else { '' } }}
     @nix develop .#gradle-lock --command infra/scripts/gradle-lock.py

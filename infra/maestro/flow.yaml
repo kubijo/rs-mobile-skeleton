@@ -16,54 +16,57 @@ appId: ${APP_ID}
     clearState: true
 - startRecording: recording
 
-- assertVisible: Wireless lab
-- tapOn: Key
-- assertVisible: Locked
-- assertVisible: "Unlocks: 0"
-- takeScreenshot: 1-key-locked
+- assertVisible: Ready to focus
+- assertVisible: "Today: 0"
+- takeScreenshot: 1-timer
+- tapOn: 1 min
+- tapOn: Start 1 min
+- assertVisible: Focusing
+- takeScreenshot: 2-focusing
 
-- tapOn: Unlock
-- assertVisible: Unlocked
-- assertVisible: "Unlocks: 1"
-- takeScreenshot: 2-key-unlocked
+# A session that is stopped does not count.
+- tapOn: Stop
+- assertVisible: Ready to focus
+- assertVisible: "Today: 0"
 
-# Closing it early cancels the timer.
-- tapOn: Lock now
-- assertVisible: Locked
-
-# Left alone, it closes when the timer fires.
-- tapOn: Unlock
-- assertVisible: Unlocked
+# Left alone, it ends by itself and does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: Tell me when it ends
+- tapOn: Start 1 min
+- assertVisible: Focusing
 - extendedWaitUntil:
-    visible: Locked
-    timeout: 20000
-- assertVisible: "Unlocks: 2"
+    visible: "Today: 1"
+    timeout: 90000
+- tapOn: History
+- assertVisible: 1 session, 1 min
+- takeScreenshot: 3-history
 
 - tapOn: About
 - assertVisible: About this app
 - assertVisible: "Appearance: Auto"
-- takeScreenshot: 3-about
+- takeScreenshot: 4-about
 
 # A setting is applied at once.
 - tapOn: Dark
 - assertVisible: "Appearance: Dark"
-- takeScreenshot: 4-about-dark
-- tapOn: Key
-- assertVisible: "Unlocks: 2"
+- takeScreenshot: 5-about-dark
+- tapOn: Timer
+- assertVisible: "Today: 1"
 
 - stopRecording
 
-# The setting survives a restart.
+- runFlow:
+    when:
+      platform: Android
+    file: android-surfaces.yaml
+
+# What is kept survives a restart.
 - launchApp
-- assertVisible: Wireless lab
-- tapOn: Key
-- assertVisible: Locked
+- assertVisible: "Today: 1"
 - waitForAnimationToEnd
-- takeScreenshot: 5-key-dark
+- takeScreenshot: 6-timer-dark
 - tapOn: About
 - assertVisible: "Appearance: Dark"
-
-- tapOn: Lab
-- assertVisible: Wireless lab
-- waitForAnimationToEnd
-- takeScreenshot: 6-lab-dark

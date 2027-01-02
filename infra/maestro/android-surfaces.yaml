@@ -1,0 +1,76 @@
+# What the app shows outside its own window on Android.
+#
+# Every step names what it wants: by the text on it, or by what a screen reader says.
+# So it holds on any screen size, and a step that finds nothing has found a missing label.
+# `maestro hierarchy` prints the names of everything on the screen.
+#
+# Every swipe takes 3 s, because on a slow machine such as CI's
+# the shade and the app list freeze for about a second as they begin to open.
+# A swipe of the default 400 ms is over by then, and they close again.
+appId: ${APP_ID}
+---
+# The notification from the session that ended, which opens the timer.
+- openLink: ${APP_ID}://history
+- assertVisible: Finished sessions
+- swipe:
+    direction: DOWN
+    from:
+      id: com.android.systemui:id/clock
+    duration: 3000
+- tapOn: Session finished
+- assertVisible: Next session
+
+# The tile starts a session, and the notification it then shows stops it.
+- pressKey: Home
+- swipe:
+    direction: DOWN
+    from:
+      id: com.android.systemui:id/clock
+    duration: 3000
+- tapOn: Ready to focus
+- assertVisible: Stop
+- takeScreenshot: 7-shade
+- tapOn: Stop
+- assertVisible: Ready to focus
+- back
+
+# Takes off the home screen what an earlier walk put there.
+- clearState: com.google.android.apps.nexuslauncher
+
+# The menu on the app's icon, and a shortcut taken out of it.
+- pressKey: Home
+- swipe:
+    direction: UP
+    from: Google search
+    duration: 3000
+- assertVisible: All apps
+- longPressOn: ${APP_NAME}
+- assertVisible: Timer
+- assertVisible: About
+- takeScreenshot: 8-icon-menu
+- tapOn:
+    text: Add to home screen
+    childOf:
+      containsChild: History
+- killApp
+- pressKey: Home
+- tapOn: History
+- assertVisible: Finished sessions
+
+# The widget, which starts and stops a session without opening the app.
+- pressKey: Home
+- swipe:
+    direction: UP
+    from: Google search
+    duration: 3000
+- assertVisible: All apps
+- longPressOn: ${APP_NAME}
+- tapOn: Widgets
+- tapOn: Focus timer
+- tapOn: Add Focus timer widget
+- pressKey: Home
+- tapOn: Start 1 min
+- assertVisible: Stop
+- takeScreenshot: 9-widget
+- tapOn: Stop
+- assertVisible: Start 1 min

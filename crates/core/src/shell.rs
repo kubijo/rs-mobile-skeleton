@@ -1,41 +1,100 @@
 //! The app's frame:
 //!  - which screens there are
 //!  - which one is showing
+//!  - how one is opened from outside the app
 //!  - what the bar that switches between them measures
 //!
 //! The bar's colours are the [`Theme`](crate::Theme)'s.
 
 use std::ops::Add;
 
+use crate::app;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Screen {
-    /// The lock.
-    Key,
     #[default]
-    Lab,
+    Timer,
+    History,
     About,
 }
 
 impl Screen {
     /// In the order the bar shows them.
-    pub const ALL: [Self; 3] = [Self::Key, Self::Lab, Self::About];
+    pub const ALL: [Self; 3] = [Self::Timer, Self::History, Self::About];
 
     fn title(self) -> &'static str {
         match self {
-            Self::Key => "Key",
-            Self::Lab => "Lab",
+            Self::Timer => "Timer",
+            Self::History => "History",
             Self::About => "About",
         }
     }
 
-    fn icon(self) -> GlyphName {
-        let name = match self {
-            Self::Key => "key",
-            Self::Lab => "lab",
+    /// Names its glyph, and the screen in a link.
+    ///
+    /// A shortcut on someone's home screen holds such a link,
+    /// so a name that has been released must keep its meaning.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Timer => "timer",
+            Self::History => "history",
             Self::About => "about",
-        };
-        GlyphName(name.to_owned())
+        }
     }
+
+    fn icon(self) -> GlyphName {
+        GlyphName(self.name().to_owned())
+    }
+
+    fn link(self) -> ScreenLink {
+        ScreenLink(format!("{}://{}", app::ID, self.name()))
+    }
+}
+
+/// Opens a screen from outside the app, as `APP.ID://SCREEN`.
+///
+/// Any other app can send one, so a link only ever chooses what is shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenLink(String);
+
+uniffi::custom_newtype!(ScreenLink, String);
+
+impl ScreenLink {
+    fn screen(&self) -> Option<Screen> {
+        let path = self.0.strip_prefix(app::ID)?.strip_prefix("://")?;
+        // Some systems end a link that has only a host with a slash.
+        let name = path.strip_suffix('/').unwrap_or(path);
+        Screen::ALL.into_iter().find(|screen| screen.name() == name)
+    }
+}
+
+#[uniffi::export]
+#[must_use]
+pub fn link_to(screen: Screen) -> ScreenLink {
+    screen.link()
+}
+
+/// An entry in the menu that a long press on the app's icon opens.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Shortcut {
+    pub title: String,
+    pub icon: GlyphName,
+    /// Also what tells it from the others.
+    pub link: ScreenLink,
+}
+
+/// In the order the bar shows their screens.
+#[uniffi::export]
+#[must_use]
+pub fn shortcuts() -> Vec<Shortcut> {
+    Screen::ALL
+        .into_iter()
+        .map(|screen| Shortcut {
+            title: screen.title().to_owned(),
+            icon: screen.icon(),
+            link: screen.link(),
+        })
+        .collect()
 }
 
 /// Names the glyph `assets/tabs/NAME.svg`,
@@ -155,6 +214,13 @@ impl ShellMachine {
     pub fn select(&mut self, screen: Screen) {
         self.selected = screen;
     }
+
+    /// Does nothing if `link` names no screen.
+    pub fn open(&mut self, link: &ScreenLink) {
+        if let Some(screen) = link.screen() {
+            self.selected = screen;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -162,11 +228,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_starts_on_the_lab() {
+    fn it_starts_on_the_timer() {
         let shell = ShellMachine::default();
-        assert_eq!(shell.selected(), Screen::Lab);
+        assert_eq!(shell.selected(), Screen::Timer);
         let selected: Vec<bool> = shell.tabs().iter().map(|tab| tab.selected).collect();
-        assert_eq!(selected, [false, true, false]);
+        assert_eq!(selected, [true, false, false]);
+    }
+
+    #[test]
+    fn every_shortcut_opens_its_own_screen() {
+        for (shortcut, screen) in shortcuts().into_iter().zip(Screen::ALL) {
+            let mut shell = ShellMachine::default();
+            shell.open(&shortcut.link);
+            assert_eq!(shell.selected(), screen);
+        }
+    }
+
+    #[test]
+    fn a_link_may_end_with_a_slash() {
+        let mut shell = ShellMachine::default();
+        shell.open(&ScreenLink(format!("{}/", Screen::History.link().0)));
+        assert_eq!(shell.selected(), Screen::History);
+    }
+
+    #[test]
+    fn a_link_to_no_screen_changes_nothing() {
+        for link in [
+            String::new(),
+            "history".to_owned(),
+            "https://history".to_owned(),
+            format!("{}://nowhere", app::ID),
+            format!("{}://history/today", app::ID),
+        ] {
+            let mut shell = ShellMachine::default();
+            shell.select(Screen::About);
+            shell.open(&ScreenLink(link.clone()));
+            assert_eq!(shell.selected(), Screen::About, "{link}");
+        }
     }
 
     #[test]

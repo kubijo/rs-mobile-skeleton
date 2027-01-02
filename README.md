@@ -2,35 +2,32 @@
 
 A template for mobile apps: one Rust core with the state and logic, and one view written once in Kotlin with
 [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/), shown by Android and iOS. Each platform adds
-only what cannot be shared, its radios and sensors.
-
-Its larger example is a [wireless lab](docs/wireless-lab.md), for trying Bluetooth, NFC and ultra-wideband between a
-phone and a door reader.
+only what cannot be shared.
 
 CI builds both apps, walks each on an emulator or a simulator, and draws every screen on the desktop. The Android app
-has also run on a television, a tablet and a phone, and the iOS app on an iPad, but not on an iPhone. The lab's
-Bluetooth works on the phone and both tablets, and its NFC on the phone. Its ultra-wideband has never been tried.
+has also run on a television, a tablet and a phone, and the iOS app on an iPad, but not on an iPhone.
 
 ## How it fits together
 
 - **`app.toml`** names the app, its version and its platform levels. The core, the flake and both platforms read it.
 - **`crates/core`** does no I/O. Whoever shows it sends it events, draws the state it returns, performs the effects it
-  asks for and reports their results as events. The example is a lock that closes again on its own: that needs a timer,
-  so the core asks for one and waits to be told it fired.
-  - **Settings** are typed and versioned here. A platform's `SettingsStore` only keeps their text.
+  asks for and reports their results as events. The example is a focus timer. It keeps when a session ends and not how
+  much is left, so a session ends on time even while the app is closed.
+  - **Settings and sessions** are typed and versioned here. A platform's `TextStore` only keeps their text.
   - **Colours** start in `Swatch`, the only place that writes one as a number. `Theme` names each by its purpose, in
     light and in dark, and the view takes them from `LocalTheme`.
-- **`apps/ui`** is every screen, for Android, iOS and the desktop JVM. `LabPlatform` is the one interface a platform
-  implements. The layout goes by the view's width alone (`AppLayout.kt`), and every control shows the focus
+- **`apps/ui`** is every screen, for Android, iOS and the desktop JVM. A platform implements two interfaces, `TextStore`
+  and `TimerPlatform`. The layout goes by the view's width alone (`AppLayout.kt`), and every control shows the focus
   (`Focus.kt`), so a television and its remote control work too.
-- **`apps/android`** and **`apps/ios`** show that view and implement `LabPlatform`. The iOS half is in Swift, because
-  Apple's card emulation has no form Kotlin can call. Its Xcode project is generated from `apps/ios/project.yml`, and a
-  setting changed in Xcode is lost.
-- **`firmware/`** is what the lab's boards run.
+- **`apps/android`** and **`apps/ios`** show that view. The Xcode project is generated from `apps/ios/project.yml`, and
+  a setting changed in Xcode is lost.
 - **`flake.nix`** wires together `infra/nix/`, one file per concern. It builds the core for each platform with
   [crane](https://crane.dev) and its Kotlin bindings with [OxiKT](https://oxikt.dev), and hands Gradle and Xcode the
   results.
-- **`infra/`** also has the `just` recipes, the scripts they run, and the walk through the app that CI records.
+- **`infra/`** also has the `just` recipes, the scripts they run, and the walk through the app that CI records. The walk
+  names what it taps, by its text or its label, and never gives a position. On Android it goes on to the notifications,
+  the tile, the icon's menu, a shortcut and the widget. On iOS the tests in `apps/ios/HomeScreenTests` follow it, with a
+  link, the icon's menu and the widget.
 
 ## Working on it
 

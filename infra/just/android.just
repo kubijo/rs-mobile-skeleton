@@ -55,7 +55,10 @@ test-ui:
     {{ ui-shell }} just android::build
     serial="$({{ ui-shell }} infra/scripts/android-emulator.py)"
     {{ ui-shell }} adb -s "$serial" install -r {{ apk }}
-    {{ ui-shell }} infra/scripts/ui-flow.py android "$(just dev::config app.id)" --serial "$serial"
+    id="$(just dev::config app.id)"
+    name="$(just dev::config app.name)"
+    {{ ui-shell }} adb -s "$serial" shell cmd statusbar add-tile "$id/skeleton.shell.TimerTile"
+    {{ ui-shell }} infra/scripts/ui-flow.py android "$id" "$name" --serial "$serial"
 
 # Remove what the build produced.
 clean:

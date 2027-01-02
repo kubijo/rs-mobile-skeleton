@@ -23,8 +23,6 @@ let
       # Tests hold these to what the crates say.
       ../../assets/icon.svg
       ../../assets/tabs
-      ../../firmware/flipper/lab_bridge/lab_ids.h
-      ../../firmware/stella/lab_bridge/lab_ids.h
     ];
   };
 
@@ -141,12 +139,6 @@ in
     bindings
     ;
 
-  # The lab protocol's identifiers as `key=value` lines,
-  # for the packaging that names them where no code runs.
-  labIdentifiers = pkgs.runCommand "skeleton-lab-identifiers" { } ''
-    ${lib.getExe (toolFrom "lab-protocol" "lab-identifiers")} > $out
-  '';
-
   checks = {
     clippy = craneLib.cargoClippy (withHostDeps {
       cargoClippyExtraArgs = "--workspace --all-targets -- -D warnings";
@@ -157,8 +149,5 @@ in
     });
   };
 
-  packages = {
-    inherit bindings config;
-    lab-harness = toolFrom "lab-harness" "lab-harness";
-  };
+  packages = { inherit bindings config; };
 }

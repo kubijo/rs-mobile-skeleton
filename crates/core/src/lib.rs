@@ -1,35 +1,34 @@
 //! The app's state and logic, shared by every platform.
 //!
-//! A shell holds a [`Core`] and sends it [`Event`]s,
-//! then draws the [`ViewState`] it gets back
-//! and performs the [`Effect`]s.
+//! A platform holds a [`Focus`] and sends it [`FocusEvent`]s,
+//! then draws the [`FocusView`] it gets back
+//! and performs the [`FocusEffect`]s.
 //!
 //! Nothing here does I/O, so `cargo test` reaches all of it.
 
 mod colour;
-mod lab;
-mod machine;
+mod focus;
 mod settings;
 mod shell;
 mod theme;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lab_protocol::{Uuid, ble, ranging};
-
 pub use colour::{Colour, Contrast, Opacity, Share};
+pub use focus::{
+    Announcement, DayView, FocusEffect, FocusEvent, FocusFrame, FocusMachine, FocusStep, FocusView,
+    LENGTHS as FOCUS_LENGTHS, LengthChoice, Moment, Session, UtcOffset, VERSION as FOCUS_VERSION,
+    focus_ahead,
+};
 pub use settings::{
     Appearance, Settings, SettingsEffect, SettingsEvent, SettingsMachine, SettingsStep,
     VERSION as SETTINGS_VERSION,
 };
-pub use shell::{BarStyle, GlyphName, Length, Screen, ShellMachine, TabItem, TextSize, bar_style};
-pub use theme::{BarColours, Theme, theme};
-
-pub use lab::{
-    Acceleration, Attempt, FiraSession, LabEffect, LabEvent, LabMachine, LabStep, LabView, Link,
-    Radio, Ranger, Ranging, ReaderId, ReaderView, RotationRate, Trend, Trigger,
+pub use shell::{
+    BarStyle, GlyphName, Length, Screen, ScreenLink, ShellMachine, Shortcut, TabItem, TextSize,
+    bar_style, link_to, shortcuts,
 };
-pub use machine::{Effect, Event, LockState, Machine, RELOCK_AFTER, Step, TimerId, ViewState};
+pub use theme::{BarColours, Theme, theme};
 
 uniffi::setup_scaffolding!();
 
@@ -57,39 +56,34 @@ pub fn app_info() -> AppInfo {
     }
 }
 
-/// Safe to call from any thread.
-#[derive(Debug, Default, uniffi::Object)]
-pub struct Core {
-    machine: Mutex<Machine>,
+/// The focus timer. Safe to call from any thread.
+#[derive(Debug, uniffi::Object)]
+pub struct Focus {
+    machine: Mutex<FocusMachine>,
 }
 
 #[uniffi::export]
-impl Core {
+impl Focus {
+    /// `stored` is the text last saved, if any was.
     #[uniffi::constructor]
     #[must_use]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
+    // The bindings hand strings over by value.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn new(stored: Option<String>) -> Arc<Self> {
+        Arc::new(Self {
+            machine: Mutex::new(FocusMachine::open(stored.as_deref())),
+        })
     }
 
-    #[must_use]
-    pub fn view(&self) -> ViewState {
-        self.machine().view()
-    }
-
-    pub fn handle(&self, event: Event) -> Step {
-        let mut machine = self.machine();
-        let effects = machine.handle(event);
-        Step {
-            view: machine.view(),
-            effects,
-        }
+    pub fn handle(&self, event: FocusEvent, now: Moment) -> FocusStep {
+        self.machine().handle(event, now)
     }
 }
 
-impl Core {
+impl Focus {
     /// A panic under the lock leaves plain data behind,
     /// which is still good to use.
-    fn machine(&self) -> MutexGuard<'_, Machine> {
+    fn machine(&self) -> MutexGuard<'_, FocusMachine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -118,6 +112,16 @@ impl Shell {
     pub fn select(&self, screen: Screen) -> Vec<TabItem> {
         let mut frame = self.frame();
         frame.select(screen);
+        frame.tabs()
+    }
+
+    /// Selects the screen `link` names, or none if it names none.
+    /// Returns the tabs as they now are.
+    // The bindings hand strings over by value.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn open(&self, link: ScreenLink) -> Vec<TabItem> {
+        let mut frame = self.frame();
+        frame.open(&link);
         frame.tabs()
     }
 }
@@ -163,68 +167,6 @@ impl Preferences {
     }
 }
 
-/// The wireless lab. Safe to call from any thread,
-/// as a platform's radios may report on one of their own.
-#[derive(Debug, Default, uniffi::Object)]
-pub struct Lab {
-    machine: Mutex<LabMachine>,
-}
-
-#[uniffi::export]
-impl Lab {
-    #[uniffi::constructor]
-    #[must_use]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    #[must_use]
-    pub fn view(&self) -> LabView {
-        self.machine().view()
-    }
-
-    pub fn handle(&self, event: LabEvent) -> LabStep {
-        self.machine().handle(event)
-    }
-}
-
-impl Lab {
-    fn machine(&self) -> MutexGuard<'_, LabMachine> {
-        self.machine.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// The lab's Bluetooth services and their characteristics,
-/// for a platform's radio code.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LabIdentifiers {
-    pub service: Uuid,
-    pub challenge: Uuid,
-    pub response: Uuid,
-    pub verdict: Uuid,
-    /// A reader may not have this characteristic.
-    pub signal: Uuid,
-    /// A reader may not have this service.
-    pub ranging_service: Uuid,
-    pub ranging_write: Uuid,
-    pub ranging_notify: Uuid,
-}
-
-#[uniffi::export]
-#[must_use]
-pub fn lab_identifiers() -> LabIdentifiers {
-    LabIdentifiers {
-        service: ble::SERVICE,
-        challenge: ble::CHALLENGE,
-        response: ble::RESPONSE,
-        verdict: ble::VERDICT,
-        signal: ble::SIGNAL,
-        ranging_service: ranging::SERVICE,
-        ranging_write: ranging::WRITE,
-        ranging_notify: ranging::NOTIFY,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,14 +182,5 @@ mod tests {
         assert_eq!(info.id, app.id);
         assert_eq!(info.version, app.version);
         assert_eq!(info.build, app.build);
-    }
-
-    #[test]
-    fn a_step_carries_the_view_that_follows_the_event() {
-        let core = Core::new();
-        let step = core.handle(Event::ToggleRequested);
-        assert_eq!(step.view, core.view());
-        assert_eq!(step.view.lock, LockState::Unlocked);
-        assert_eq!(step.effects.len(), 1);
     }
 }

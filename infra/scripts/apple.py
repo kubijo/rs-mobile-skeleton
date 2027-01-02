@@ -1,13 +1,22 @@
 """What the scripts that use Apple's tools share."""
 
 import os
+import plistlib
+import signal
+import subprocess
+import sys
 from pathlib import Path
+from typing import cast
 
 SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
 
 # Xcode's tools must not see the Nix shell,
 # whose compiler settings are for macOS, not for a phone.
 XCODE = {'HOME': os.environ['HOME'], 'PATH': SYSTEM_PATH}
+
+APPLICATIONS = Path('/Applications')
+TEST_HELPER = 'SharedFrameworks/DVTInstrumentsFoundation.framework/Versions/A/Resources/DTServiceHub'
+HELPER_ANSWERS_WITHIN_SECONDS = 30
 
 
 def xcode_first() -> dict[str, str]:
@@ -17,6 +26,49 @@ def xcode_first() -> dict[str, str]:
     """
     kept = {name: value for name, value in os.environ.items() if name not in {'DEVELOPER_DIR', 'SDKROOT'}}
     return {**kept, 'PATH': f'{SYSTEM_PATH}:{os.environ["PATH"]}'}
+
+
+def can_test(developer_dir: Path) -> bool:
+    """Whether macOS lets this Xcode run tests in the simulator.
+
+    It kills the test helper of an Xcode too old for it, and the test then hangs without a reason:
+    https://github.com/callstack/agent-device/issues/3449
+    """
+    helper = developer_dir.parent / TEST_HELPER
+    if not helper.is_file():
+        return True
+    try:
+        done = subprocess.run(
+            [helper, '--help'],
+            check=False,
+            env=XCODE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=HELPER_ANSWERS_WITHIN_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return True
+    return done.returncode != -signal.SIGKILL
+
+
+def version_of(developer_dir: Path) -> tuple[int, ...]:
+    with (developer_dir.parent / 'version.plist').open('rb') as file:
+        version = cast(dict[str, str], plistlib.load(file))['CFBundleShortVersionString']
+    return tuple(int(part) for part in version.split('.'))
+
+
+def xcode_for_tests() -> Path:
+    """The selected Xcode, or the newest one that can test if that can't."""
+    selecting = subprocess.run(['xcode-select', '-p'], check=True, env=XCODE, stdout=subprocess.PIPE, text=True)
+    selected = Path(selecting.stdout.strip())
+    if can_test(selected):
+        return selected
+    installed = [app / 'Contents/Developer' for app in APPLICATIONS.glob('Xcode*.app')]
+    for other in sorted(installed, key=version_of, reverse=True):
+        if can_test(other):
+            print(f'This macOS keeps {selected} from running tests, so {other} runs them', flush=True)
+            return other
+    sys.exit(f'this macOS keeps {selected} from running tests; install a newer Xcode beside it, for the walk alone')
 
 
 def link_konan_dependencies() -> None:

@@ -31,9 +31,6 @@ deployment_target = "17.0"
 # The ID of the Apple developer team that signs device builds.
 # Empty builds unsigned, for the simulator.
 development_team = "6F57J2C24V"
-# Sign in the entitlement for playing an NFC card.
-# Without Apple's grant for it, signing fails.
-card_emulation = false
 # As `major` or `major.minor`. The build refuses any other.
 xcode = "26"
 

@@ -13,7 +13,6 @@ crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
 cint = { workspace = true }
-lab-protocol = { path = "../lab-protocol" }
 palette = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

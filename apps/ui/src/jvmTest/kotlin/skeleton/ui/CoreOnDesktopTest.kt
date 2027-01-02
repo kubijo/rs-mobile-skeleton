@@ -4,20 +4,28 @@ import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import skeleton.core.Appearance
-import skeleton.core.Core
-import skeleton.core.Event
-import skeleton.core.LockState
+import skeleton.core.Screen
+import skeleton.core.ScreenLink
 import skeleton.core.SettingsEvent
+import skeleton.core.shortcuts
 import skeleton.core.theme
 
 /** The Rust core, called through the generated bindings, which the apps' builds only compile. */
 class CoreOnDesktopTest {
     @Test
-    fun theLockOpensThroughTheBindings() {
-        val core = Core()
-        assertEquals(LockState.LOCKED, core.view().lock)
-        assertEquals(LockState.UNLOCKED, core.handle(Event.ToggleRequested).view.lock)
-        core.close()
+    fun everyShortcutOpensItsScreen() {
+        val shell = ShellModel()
+        val opened =
+            shortcuts().map { shortcut ->
+                shell.open(shortcut.link)
+                shell.selected
+            }
+        assertEquals(Screen.entries.toList(), opened)
+
+        val last = shell.selected
+        shell.open(ScreenLink("https://example.com/timer"))
+        assertEquals(last, shell.selected)
+        shell.close()
     }
 
     @Test
@@ -29,7 +37,7 @@ class CoreOnDesktopTest {
 
     @Test
     fun aChosenThemeIsThereAfterARestart() {
-        val store = MemorySettingsStore()
+        val store = MemoryStore()
         SettingsModel(store).send(SettingsEvent.AppearanceChosen(Appearance.DARK))
         assertEquals(Appearance.DARK, SettingsModel(store).settings.appearance)
     }

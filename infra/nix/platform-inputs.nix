@@ -8,8 +8,20 @@
   rust,
 }:
 let
-  inherit (builtins) replaceStrings toString;
-  inherit (lib) concatStrings mapAttrsToList;
+  inherit (builtins)
+    attrNames
+    map
+    readDir
+    replaceStrings
+    toJSON
+    toString
+    ;
+  inherit (lib)
+    concatStrings
+    escapeShellArg
+    mapAttrsToList
+    removeSuffix
+    ;
 
   icon = ../../. + "/${app.icon.source}";
   # The launcher icon's one layer
@@ -60,9 +72,65 @@ let
       extension = "a";
     };
 
+  # The side of a glyph in the menu on the app's icon, in points.
+  iosGlyphPoints = 35;
+  iosGlyphScales = [
+    2
+    3
+  ];
+  # An asset catalogue with the tab glyphs as `glyph_NAME`.
+  # As templates, iOS goes by their opacity alone and puts in a colour of its own.
+  iosGlyphs = pkgs.runCommand "skeleton-ios-glyphs" { nativeBuildInputs = [ pkgs.resvg ]; } (
+    let
+      info = {
+        author = "xcode";
+        version = 1;
+      };
+      catalogue = toJSON { inherit info; };
+      fileOf = name: scale: "${name}@${toString scale}x.png";
+      imageSet =
+        name:
+        toJSON {
+          inherit info;
+          images = map (scale: {
+            idiom = "universal";
+            scale = "${toString scale}x";
+            filename = fileOf name scale;
+          }) iosGlyphScales;
+          properties.template-rendering-intent = "template";
+        };
+      draw =
+        svg:
+        let
+          name = "glyph_${removeSuffix ".svg" svg}";
+        in
+        ''
+          mkdir $out/${name}.imageset
+          echo ${escapeShellArg (imageSet name)} > $out/${name}.imageset/Contents.json
+        ''
+        + concatStrings (
+          map (
+            scale:
+            let
+              pixels = toString (iosGlyphPoints * scale);
+            in
+            ''
+              resvg --width ${pixels} --height ${pixels} \
+                ${../../assets/tabs}/${svg} $out/${name}.imageset/${fileOf name scale}
+            ''
+          ) iosGlyphScales
+        );
+    in
+    ''
+      mkdir $out
+      echo ${escapeShellArg catalogue} > $out/Contents.json
+    ''
+    + concatStrings (map draw (attrNames (readDir ../../assets/tabs)))
+  );
+
   tabGlyphs = pkgs.runCommand "skeleton-tab-glyphs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     mkdir -p $out/commonMain/kotlin/skeleton/ui
-    python3 ${../scripts/glyphs-to-kotlin.py} ${../../assets/tabs} \
+    python3 ${../scripts/glyphs.py} kotlin ${../../assets/tabs} \
       > $out/commonMain/kotlin/skeleton/ui/TabGlyphData.kt
   '';
 
@@ -77,35 +145,43 @@ let
     cp ${rust.config}/app.properties $out/
   '';
 
-  # `jniLibs/CPU/libskeleton_core.so`, and `res/`
-  # with the icon and the card service's description.
-  forAndroid = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
-    concatStrings (
-      mapAttrsToList (abi: target: ''
-        mkdir -p $out/jniLibs/${abi}
-        cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
-      '') androidTargets
-      ++ mapAttrsToList (
-        density: size:
-        let
-          pixels = toString size;
-        in
+  # `jniLibs/CPU/libskeleton_core.so`,
+  # and the icon and the tab glyphs in `res/`.
+  forAndroid =
+    pkgs.runCommand "skeleton-android-inputs"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.resvg
+        ];
+      }
+      (
         ''
-          mkdir -p $out/res/mipmap-${density}
-          resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
+          mkdir -p $out/res/drawable
+          python3 ${../scripts/glyphs.py} drawables ${../../assets/tabs} $out/res/drawable
         ''
-      ) androidIconSizes
-    )
-    + ''
-      application=$(sed -n 's/^application=//p' ${rust.labIdentifiers})
-      mkdir -p $out/res/xml
-      sed "s/@APPLICATION@/$application/" ${../../apps/android/lab-card.xml} > $out/res/xml/lab_card.xml
-    ''
-  );
+        + concatStrings (
+          mapAttrsToList (abi: target: ''
+            mkdir -p $out/jniLibs/${abi}
+            cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
+          '') androidTargets
+          ++ mapAttrsToList (
+            density: size:
+            let
+              pixels = toString size;
+            in
+            ''
+              mkdir -p $out/res/mipmap-${density}
+              resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
+            ''
+          ) androidIconSizes
+        )
+      );
 
   # The core as a static library per target, `kotlin/`
   # with how to call and link each, `icon.png` at
-  # the one size Xcode scales from, and `App.xcconfig`.
+  # the one size Xcode scales from, `Glyphs.xcassets`
+  # and `App.xcconfig`.
   #
   # A static library is not linked, so this needs
   # nothing of Apple's and builds on Linux too.
@@ -128,8 +204,7 @@ let
     )
     + ''
       cp ${rust.config}/App.xcconfig $out/
-      chmod u+w $out/App.xcconfig
-      echo "LAB_APPLICATION = $(sed -n 's/^application=//p' ${rust.labIdentifiers})" >> $out/App.xcconfig
+      cp -r ${iosGlyphs} $out/Glyphs.xcassets
       resvg --width 1024 --height 1024 ${icon} $out/icon.png
     ''
   );

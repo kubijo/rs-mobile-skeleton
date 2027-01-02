@@ -78,8 +78,7 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 dependencies {
     implementation(project(":ui"))
     implementation(libs.activity.compose)
-    implementation(libs.lifecycle.viewmodel)
-    // Ranging, and the coroutines its results arrive on.
-    implementation(libs.core.uwb)
+    implementation(libs.core.ktx)
     implementation(libs.coroutines.core)
+    implementation(libs.glance.appwidget)
 }

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <lint>
   <issue id="all">
-    <!-- The generated bindings. Lint may name them by the link or by what it leads to. -->
-    <ignore regexp=".*/shared/inputs/.*"/>
-    <ignore regexp=".*skeleton-shared-inputs.*"/>
+    <!-- What Nix generates. Lint may name it by the link or by what it leads to. -->
+    <ignore regexp=".*/(shared|android)/inputs/.*"/>
+    <ignore regexp=".*skeleton-(shared|android)-inputs.*"/>
   </issue>
 </lint>

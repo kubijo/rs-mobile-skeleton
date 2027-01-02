@@ -1,73 +1,76 @@
 package skeleton.shell
 
-import android.app.Application
-import android.content.Context
+import android.Manifest
+import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
-import androidx.lifecycle.AndroidViewModel
-import skeleton.shell.lab.AndroidLabPlatform
-import skeleton.shell.lab.LabHub
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import skeleton.core.FocusEvent
+import skeleton.core.ScreenLink
 import skeleton.ui.App
-import skeleton.ui.AppState
 import skeleton.ui.Look
-import skeleton.ui.SettingsStore
 
-private class AndroidSettingsStore(context: Context) : SettingsStore {
-    private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-
-    override fun load(): String? = preferences.getString(KEY, null)
-
-    override fun save(text: String) = preferences.edit().putString(KEY, text).apply()
-
-    private companion object {
-        const val KEY = "settings"
-    }
-}
-
-/** Turning the phone makes a new activity, and this hands it the same state. */
-class AppHolder(application: Application) : AndroidViewModel(application) {
-    val platform = AndroidLabPlatform(application)
-    val state = AppState(platform, AndroidSettingsStore(application), LabHub.lab)
-
-    init {
-        // The holder before this one may still be waiting to be cleared.
-        // Its radios have no more say in the lab.
-        LabHub.platform?.report = {}
-        LabHub.platform = platform
-        LabHub.screen = state.lab::show
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        if (LabHub.platform === platform) {
-            LabHub.platform = null
-            LabHub.screen = null
-        }
-        state.close()
-    }
-}
-
-/** Shows the shared view, which needs an activity for permissions and for the system's bars. */
+/** Shows the shared view, which needs an activity for the system's bars. */
 class MainActivity : ComponentActivity() {
-    private val holder: AppHolder by viewModels()
+    private val app
+        get() = application as ShellApplication
+
+    private val permission =
+        registerForActivityResult(RequestPermission()) { allowed ->
+            app.platform.answered(allowed)
+            // Shows a running session, which it could not before.
+            app.state.timer.send(FocusEvent.Resumed)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val ask =
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-                holder.platform.permissionsAnswered()
+        if (savedInstanceState == null) {
+            follow(intent)
+            publishShortcuts()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                lifecycleScope.launch { publishWidgetPreview() }
             }
-        holder.platform.askForPermissions = { ask.launch(it.toTypedArray()) }
+        }
+        setContent {
+            App(app.state) { look ->
+                colourBars(look)
+                app.platform.refresh()
+            }
+        }
+    }
 
-        setContent { App(holder.state, ::colourBars) }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        val link = ScreenLink(intent.dataString ?: return)
+        app.state.shell.open(link)
+        reportUse(link)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Older versions have no such dialog, only the system's settings.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            app.platform.openDialog = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+        // "Today" may be another day than when this was last in sight.
+        app.state.timer.send(FocusEvent.Resumed)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.platform.openDialog = null
     }
 
     /** The view draws under the system's bars, so the clock and the buttons have to contrast. */
@@ -78,23 +81,5 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = if (look.darkTop) overDark else overLight,
             navigationBarStyle = if (look.darkBottom) overDark else overLight,
         )
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // Permissions can also be granted in
-        // the system's settings, which tell nobody.
-        holder.platform.permissionsAnswered()
-        holder.platform.cardPreference.onResume(this)
-    }
-
-    override fun onPause() {
-        holder.platform.cardPreference.onPause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        holder.platform.askForPermissions = null
-        super.onDestroy()
     }
 }

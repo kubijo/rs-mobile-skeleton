@@ -22,19 +22,10 @@ let
     "LICENSE-APACHE"
     "LICENSE-MIT"
   ];
-  # Gradle's settings, Apple's property lists,
-  # the Flipper app's manifest, and the Stella's
-  # sketch file, which holds only a comment.
+  # Gradle's settings and Apple's property lists.
   unreadable = [
     "gradle.properties"
     "*.entitlements"
-    "*.fam"
-    "*.ino"
-  ];
-  c = [
-    "*.c"
-    "*.cpp"
-    "*.h"
   ];
   kotlin = [
     "*.kt"
@@ -68,16 +59,6 @@ nix-tools.lib.configure {
     python = true;
     ignoreFile.patterns = [ "**/.gitignore" ];
     extraFormatters = {
-      c = {
-        # The wrapped one needs tools a sandbox does not have.
-        command = lib.getExe' pkgs.llvmPackages.clang-unwrapped "clang-format";
-        options = [
-          "-i"
-          "--style={BasedOnStyle: LLVM, IndentWidth: 4, ColumnLimit: 100}"
-        ];
-        includes = c;
-        cacheInputs = [ ];
-      };
       kotlin = {
         command = lib.getExe toolPkgs.ktfmt;
         options = [ "--kotlinlang-style" ];
@@ -197,11 +178,6 @@ nix-tools.lib.configure {
         ];
         stages = [ "lint" ];
         reason = "Formatted; no linter is configured, and the tool that reads each one parses it";
-      }
-      {
-        includes = c;
-        stages = [ "lint" ];
-        reason = "Formatted; no linter is configured, and each bridge's own build compiles them";
       }
     ];
   };

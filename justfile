@@ -13,6 +13,3 @@ mod ios 'infra/just/ios.just'
 
 # The shared screens and their parts, one state at a time.
 mod gallery 'infra/just/gallery.just'
-
-# The wireless lab's reader and its radio bridges.
-mod lab 'infra/just/lab.just'
