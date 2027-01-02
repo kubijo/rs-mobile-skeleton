@@ -62,7 +62,7 @@ let
 
   tabGlyphs = pkgs.runCommand "skeleton-tab-glyphs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     mkdir -p $out/commonMain/kotlin/skeleton/ui
-    python3 ${../scripts/glyphs-to-kotlin.py} ${../../assets/tabs} \
+    python3 ${../scripts/glyphs.py} kotlin ${../../assets/tabs} \
       > $out/commonMain/kotlin/skeleton/ui/TabGlyphData.kt
   '';
 
@@ -78,25 +78,37 @@ let
   '';
 
   # `jniLibs/CPU/libskeleton_core.so`,
-  # and the icon in `res/`.
-  forAndroid = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
-    concatStrings (
-      mapAttrsToList (abi: target: ''
-        mkdir -p $out/jniLibs/${abi}
-        cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
-      '') androidTargets
-      ++ mapAttrsToList (
-        density: size:
-        let
-          pixels = toString size;
-        in
+  # and the icon and the tab glyphs in `res/`.
+  forAndroid =
+    pkgs.runCommand "skeleton-android-inputs"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.resvg
+        ];
+      }
+      (
         ''
-          mkdir -p $out/res/mipmap-${density}
-          resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
+          mkdir -p $out/res/drawable
+          python3 ${../scripts/glyphs.py} drawables ${../../assets/tabs} $out/res/drawable
         ''
-      ) androidIconSizes
-    )
-  );
+        + concatStrings (
+          mapAttrsToList (abi: target: ''
+            mkdir -p $out/jniLibs/${abi}
+            cp ${androidCoreFor target}/lib/libskeleton_core.so $out/jniLibs/${abi}/
+          '') androidTargets
+          ++ mapAttrsToList (
+            density: size:
+            let
+              pixels = toString size;
+            in
+            ''
+              mkdir -p $out/res/mipmap-${density}
+              resvg --width ${pixels} --height ${pixels} ${icon} $out/res/mipmap-${density}/ic_launcher_foreground.png
+            ''
+          ) androidIconSizes
+        )
+      );
 
   # The core as a static library per target, `kotlin/`
   # with how to call and link each, `icon.png` at

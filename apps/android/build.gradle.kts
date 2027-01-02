@@ -78,5 +78,5 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 dependencies {
     implementation(project(":ui"))
     implementation(libs.activity.compose)
-    implementation(libs.lifecycle.viewmodel)
+    implementation(libs.core.ktx)
 }
