@@ -114,9 +114,10 @@ test-ui: build
     #!/usr/bin/env bash
     set -euo pipefail
     id="$(just dev::config app.id)"
+    name="$(just dev::config app.name)"
     device="$({{ script-shell }} infra/scripts/ios-simulator.py)"
     {{ xcode }} xcrun simctl install "$device" {{ app }}
-    nix develop .#ios-ui --command infra/scripts/ui-flow.py ios "$id"
+    nix develop .#ios-ui --command infra/scripts/ui-flow.py ios "$id" "$name"
 
 # Remove what the build produced.
 clean:

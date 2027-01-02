@@ -36,6 +36,8 @@ class Options:
     """What the device runs."""
     app_id: tyro.conf.Positional[str]
     """The app's identifier."""
+    app_name: tyro.conf.Positional[str]
+    """What the device calls the app."""
     serial: str = ''
     """The Android device, as `adb` calls it."""
 
@@ -114,6 +116,7 @@ def walk(options: Options, out: Path) -> int:
         *(('--device', options.serial) if options.serial else ()),
         'test',
         *('--env', f'APP_ID={options.app_id}'),
+        *('--env', f'APP_NAME={options.app_name}'),
         *('--debug-output', str(report)),
         '--flatten-debug-output',
         str(FLOWS / 'flow.yaml'),

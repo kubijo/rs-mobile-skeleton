@@ -24,7 +24,9 @@ has also run on a television, a tablet and a phone, and the iOS app on an iPad, 
 - **`flake.nix`** wires together `infra/nix/`, one file per concern. It builds the core for each platform with
   [crane](https://crane.dev) and its Kotlin bindings with [OxiKT](https://oxikt.dev), and hands Gradle and Xcode the
   results.
-- **`infra/`** also has the `just` recipes, the scripts they run, and the walk through the app that CI records.
+- **`infra/`** also has the `just` recipes, the scripts they run, and the walk through the app that CI records. The walk
+  names what it taps, by its text or its label, and never gives a position. On Android it goes on to the notifications,
+  the tile, the icon's menu, a shortcut and the widget.
 
 ## Working on it
 

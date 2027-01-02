@@ -30,6 +30,11 @@ appId: ${APP_ID}
 - assertVisible: "Today: 0"
 
 # Left alone, it ends by itself and does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: Tell me when it ends
 - tapOn: Start 1 min
 - assertVisible: Focusing
 - extendedWaitUntil:
@@ -52,6 +57,11 @@ appId: ${APP_ID}
 - assertVisible: "Today: 1"
 
 - stopRecording
+
+- runFlow:
+    when:
+      platform: Android
+    file: android-surfaces.yaml
 
 # What is kept survives a restart.
 - launchApp

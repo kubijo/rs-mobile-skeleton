@@ -23,6 +23,11 @@
 - Only `Swatch` holds literal colours. `Theme` takes or mixes each from it and names it by purpose, and views use
   `LocalTheme`. If a colour is missing, add a purpose.
 
+## Interaction
+
+- Drive an app or a device by what it calls things: a text, a label, a role or an identifier from its accessibility
+  tree. Never tap a position read off a picture. If something has no name, give it one.
+
 ## Tooling
 
 - Every tool comes from the flake. Do not assume one is installed on the host.
