@@ -7,6 +7,23 @@ options:
 configFiles:
   Debug: Generated/App.xcconfig
   Release: Generated/App.xcconfig
+settingGroups:
+  # What every target has in common.
+  shared:
+    # Where the app keeps what its widgets read.
+    APP_GROUP: group.$(APP_ID)
+    MARKETING_VERSION: $(APP_VERSION)
+    CURRENT_PROJECT_VERSION: $(APP_BUILD)
+    IPHONEOS_DEPLOYMENT_TARGET: $(IOS_DEPLOYMENT_TARGET)
+    DEVELOPMENT_TEAM: $(IOS_DEVELOPMENT_TEAM)
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    # The iPhone and the iPad.
+    TARGETED_DEVICE_FAMILY: "1,2"
+    # The core is built for Apple Silicon simulators only.
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+    # Adds to the `info` of each target here.
+    GENERATE_INFOPLIST_FILE: true
 targets:
   # The target's name is the code's, not the app's: users see `APP_NAME`.
   App:
@@ -15,25 +32,32 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
+      - Generated/Glyphs.xcassets
     dependencies:
       # The shared view, with the Rust core inside.
       - framework: Generated/SkeletonUI.xcframework
         embed: false
+      - target: Widgets
+    entitlements: &entitlements
+      path: Generated/Shared.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP)]
+    info:
+      path: Generated/App.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Not a key of Apple's. The code looks the group up here.
+        AppGroup: $(APP_GROUP)
+        # For links to a screen, such as `APP_ID://history`.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(APP_ID)
+            CFBundleURLSchemes: [$(APP_ID)]
     settings:
+      groups: [shared]
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
-        MARKETING_VERSION: $(APP_VERSION)
-        CURRENT_PROJECT_VERSION: $(APP_BUILD)
-        IPHONEOS_DEPLOYMENT_TARGET: $(IOS_DEPLOYMENT_TARGET)
-        DEVELOPMENT_TEAM: $(IOS_DEVELOPMENT_TEAM)
-        CODE_SIGN_STYLE: Automatic
-        SWIFT_VERSION: "5.0"
-        # The iPhone and the iPad.
-        TARGETED_DEVICE_FAMILY: "1,2"
-        # The core is built for Apple Silicon simulators only.
-        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        GENERATE_INFOPLIST_FILE: true
         INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
         # Lets the view draw at 120 Hz where the screen can.
         INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: true
@@ -41,9 +65,52 @@ targets:
         OTHER_LDFLAGS: -lc++
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UILaunchScreen_Generation: true
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+    entitlements: *entitlements
+    info:
+      path: Generated/Widgets.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppGroup: $(APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      groups: [shared]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).widgets
+        INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
+        # It is installed inside the app, not beside it.
+        SKIP_INSTALL: true
+  # Runs on a simulator, outside the app.
+  HomeScreenTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - HomeScreenTests
+    dependencies:
+      - target: App
+    info:
+      path: Generated/HomeScreenTests.plist
+      properties:
+        # Not keys of Apple's. The tests look the app up by these.
+        AppID: $(APP_ID)
+        AppName: $(APP_NAME)
+    settings:
+      groups: [shared]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).homescreentests
 # Otherwise it only exists once Xcode has opened the project.
 schemes:
   App:
     build:
       targets:
         App: all
+        HomeScreenTests: [test]
+    test:
+      targets:
+        - HomeScreenTests

@@ -13,9 +13,10 @@ Notable changes, newest first, following [Keep a Changelog](https://keepachangel
 - Settings, kept as versioned text only the core reads. The first is the appearance: auto, light or dark.
 - `Colour`, the app's own colour type in OKLCH, and `Theme`, every colour by its purpose, mixed from one small `Swatch`.
 - The example, a focus timer with a history of finished sessions. One that ends while the app is closed still counts.
-- On Android, a menu on the app's icon that opens any screen, a countdown among the notifications, and a notification
-  when a session ends, even while the app is closed.
+- A menu on the app's icon that opens any screen, and links that do the same.
+- On Android, a countdown among the notifications, and a notification when a session ends, even while the app is closed.
 - On Android, a widget and a quick settings tile that start and stop a session without opening the app.
+- On iOS, an App Group for what the app keeps, and a first widget that reads from it.
 - A flake that provides every tool but Xcode, and builds the core and the bindings in its sandbox.
 - Recipes to build, lint, run and view the app on a named device, emulator or simulator, and on a plugged-in iPhone.
 - Desktop tests that draw every screen at five sizes, and one recorded walk through the app for both platforms, which CI

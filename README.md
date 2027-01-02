@@ -26,7 +26,8 @@ has also run on a television, a tablet and a phone, and the iOS app on an iPad, 
   results.
 - **`infra/`** also has the `just` recipes, the scripts they run, and the walk through the app that CI records. The walk
   names what it taps, by its text or its label, and never gives a position. On Android it goes on to the notifications,
-  the tile, the icon's menu, a shortcut and the widget.
+  the tile, the icon's menu, a shortcut and the widget. On iOS the tests in `apps/ios/HomeScreenTests` follow it, with a
+  link, the icon's menu and the widget.
 
 ## Working on it
 

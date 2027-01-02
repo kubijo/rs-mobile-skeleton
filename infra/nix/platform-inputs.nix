@@ -8,8 +8,20 @@
   rust,
 }:
 let
-  inherit (builtins) replaceStrings toString;
-  inherit (lib) concatStrings mapAttrsToList;
+  inherit (builtins)
+    attrNames
+    map
+    readDir
+    replaceStrings
+    toJSON
+    toString
+    ;
+  inherit (lib)
+    concatStrings
+    escapeShellArg
+    mapAttrsToList
+    removeSuffix
+    ;
 
   icon = ../../. + "/${app.icon.source}";
   # The launcher icon's one layer
@@ -59,6 +71,62 @@ let
       crateType = "staticlib";
       extension = "a";
     };
+
+  # The side of a glyph in the menu on the app's icon, in points.
+  iosGlyphPoints = 35;
+  iosGlyphScales = [
+    2
+    3
+  ];
+  # An asset catalogue with the tab glyphs as `glyph_NAME`.
+  # As templates, iOS goes by their opacity alone and puts in a colour of its own.
+  iosGlyphs = pkgs.runCommand "skeleton-ios-glyphs" { nativeBuildInputs = [ pkgs.resvg ]; } (
+    let
+      info = {
+        author = "xcode";
+        version = 1;
+      };
+      catalogue = toJSON { inherit info; };
+      fileOf = name: scale: "${name}@${toString scale}x.png";
+      imageSet =
+        name:
+        toJSON {
+          inherit info;
+          images = map (scale: {
+            idiom = "universal";
+            scale = "${toString scale}x";
+            filename = fileOf name scale;
+          }) iosGlyphScales;
+          properties.template-rendering-intent = "template";
+        };
+      draw =
+        svg:
+        let
+          name = "glyph_${removeSuffix ".svg" svg}";
+        in
+        ''
+          mkdir $out/${name}.imageset
+          echo ${escapeShellArg (imageSet name)} > $out/${name}.imageset/Contents.json
+        ''
+        + concatStrings (
+          map (
+            scale:
+            let
+              pixels = toString (iosGlyphPoints * scale);
+            in
+            ''
+              resvg --width ${pixels} --height ${pixels} \
+                ${../../assets/tabs}/${svg} $out/${name}.imageset/${fileOf name scale}
+            ''
+          ) iosGlyphScales
+        );
+    in
+    ''
+      mkdir $out
+      echo ${escapeShellArg catalogue} > $out/Contents.json
+    ''
+    + concatStrings (map draw (attrNames (readDir ../../assets/tabs)))
+  );
 
   tabGlyphs = pkgs.runCommand "skeleton-tab-glyphs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     mkdir -p $out/commonMain/kotlin/skeleton/ui
@@ -112,7 +180,8 @@ let
 
   # The core as a static library per target, `kotlin/`
   # with how to call and link each, `icon.png` at
-  # the one size Xcode scales from, and `App.xcconfig`.
+  # the one size Xcode scales from, `Glyphs.xcassets`
+  # and `App.xcconfig`.
   #
   # A static library is not linked, so this needs
   # nothing of Apple's and builds on Linux too.
@@ -135,6 +204,7 @@ let
     )
     + ''
       cp ${rust.config}/App.xcconfig $out/
+      cp -r ${iosGlyphs} $out/Glyphs.xcassets
       resvg --width 1024 --height 1024 ${icon} $out/icon.png
     ''
   );
