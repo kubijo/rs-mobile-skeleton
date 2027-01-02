@@ -11,13 +11,13 @@ has also run on a television, a tablet and a phone, and the iOS app on an iPad, 
 
 - **`app.toml`** names the app, its version and its platform levels. The core, the flake and both platforms read it.
 - **`crates/core`** does no I/O. Whoever shows it sends it events, draws the state it returns, performs the effects it
-  asks for and reports their results as events. The example is a lock that closes again on its own: that needs a timer,
-  so the core asks for one and waits to be told it fired.
-  - **Settings** are typed and versioned here. A platform's `SettingsStore` only keeps their text.
+  asks for and reports their results as events. The example is a focus timer. It keeps when a session ends and not how
+  much is left, so a session ends on time even while the app is closed.
+  - **Settings and sessions** are typed and versioned here. A platform's `TextStore` only keeps their text.
   - **Colours** start in `Swatch`, the only place that writes one as a number. `Theme` names each by its purpose, in
     light and in dark, and the view takes them from `LocalTheme`.
-- **`apps/ui`** is every screen, for Android, iOS and the desktop JVM. `SettingsStore` is the one interface a platform
-  implements. The layout goes by the view's width alone (`AppLayout.kt`), and every control shows the focus
+- **`apps/ui`** is every screen, for Android, iOS and the desktop JVM. A platform implements two interfaces, `TextStore`
+  and `TimerPlatform`. The layout goes by the view's width alone (`AppLayout.kt`), and every control shows the focus
   (`Focus.kt`), so a television and its remote control work too.
 - **`apps/android`** and **`apps/ios`** show that view. The Xcode project is generated from `apps/ios/project.yml`, and
   a setting changed in Xcode is lost.

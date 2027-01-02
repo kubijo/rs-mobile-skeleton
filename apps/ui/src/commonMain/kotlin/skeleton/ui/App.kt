@@ -1,7 +1,6 @@
 package skeleton.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,23 +9,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import skeleton.core.Appearance
-import skeleton.core.Event
-import skeleton.core.LockState
 import skeleton.core.Screen
 import skeleton.core.SettingsEvent
 import skeleton.core.appInfo
@@ -65,68 +57,13 @@ private fun Frame(state: AppState, layout: AppLayout) {
         Column(Modifier.weight(1f)) {
             Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(edges))) {
                 when (shell.selected) {
-                    Screen.KEY -> KeyScreen(state.key, layout)
+                    Screen.TIMER -> TimerScreen(state.timer, layout)
+                    Screen.HISTORY -> HistoryScreen(state.timer, layout)
                     Screen.ABOUT -> AboutScreen(state.settings, layout)
                 }
             }
             if (!layout.rail) TabBar(shell.tabs, shell.style, shell::select)
         }
-    }
-}
-
-@Composable
-fun KeyScreen(model: KeyModel, layout: AppLayout) {
-    if (layout.sideBySide) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            // Equal halves of a fixed width, so that the button
-            // stays put when the words beside it change.
-            Row(Modifier.width(480.dp), verticalAlignment = Alignment.CenterVertically) {
-                LockStatus(model, Modifier.weight(1f))
-                LockControl(model, Modifier.weight(1f))
-            }
-        }
-    } else {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = layout.horizontalMargin),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            LockStatus(model)
-            LockControl(model)
-        }
-    }
-}
-
-@Composable
-private fun LockStatus(model: KeyModel, modifier: Modifier = Modifier) {
-    val info = remember { appInfo() }
-    val view = model.view
-    Column(
-        modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(info.name, style = MaterialTheme.typography.headlineMedium)
-        Text(
-            if (view.lock == LockState.UNLOCKED) "Unlocked" else "Locked",
-            style = MaterialTheme.typography.displaySmall,
-        )
-        view.relocksAfter?.let { Text("Locks again after ${it.inWholeSeconds} s") }
-    }
-}
-
-@Composable
-private fun LockControl(model: KeyModel, modifier: Modifier = Modifier) {
-    val view = model.view
-    Column(
-        modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Button(onClick = { model.send(Event.ToggleRequested) }) {
-            Text(if (view.lock == LockState.UNLOCKED) "Lock now" else "Unlock")
-        }
-        Text("Unlocks: ${view.unlockCount}")
     }
 }
 

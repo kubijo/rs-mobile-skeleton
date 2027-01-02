@@ -17,10 +17,19 @@ fn device(ctx: &mut SceneCtx) -> (f32, f32) {
 }
 
 #[scene]
-fn key(ctx: &mut SceneCtx, ui: &mut Ui, globals: &Globals) {
+fn timer(ctx: &mut SceneCtx, ui: &mut Ui, globals: &Globals) {
     let size = device(ctx);
-    let args = args! { appearance: globals.appearance() };
-    let _ = ctx.compose_stage(ui, size, "key-screen", args);
+    let hurry = ctx.toggle("hurry", false).get();
+    let args = args! { appearance: globals.appearance(), hurry: hurry };
+    let _ = ctx.compose_stage(ui, size, "timer-screen", args);
+}
+
+#[scene]
+fn history(ctx: &mut SceneCtx, ui: &mut Ui, globals: &Globals) {
+    let size = device(ctx);
+    let empty = ctx.toggle("empty", false).get();
+    let args = args! { appearance: globals.appearance(), empty: empty };
+    let _ = ctx.compose_stage(ui, size, "history-screen", args);
 }
 
 #[scene]
@@ -30,13 +39,23 @@ fn about(ctx: &mut SceneCtx, ui: &mut Ui, globals: &Globals) {
     let _ = ctx.compose_stage(ui, size, "about-screen", args);
 }
 
-#[play(key)]
-fn the_lock_closes_by_itself(p: &mut Play) -> PlayResult {
-    p.click("Unlock")?;
-    p.expect("Unlocked").to_exist()?;
-    p.idle(9 * 60)?;
-    p.expect("Unlocked").to_exist()?;
-    p.expect("Locked").within(2 * 60).to_exist()
+#[play(timer)]
+fn a_session_ends_by_itself(p: &mut Play) -> PlayResult {
+    p.set_knob("hurry", true);
+    p.click("1 min")?;
+    p.click("Start 1 min")?;
+    p.expect("Focusing").to_exist()?;
+    p.idle(5 * 60)?;
+    p.expect("Focusing").to_exist()?;
+    p.expect("Today: 1").within(3 * 60).to_exist()
+}
+
+#[play(timer)]
+fn a_stopped_session_does_not_count(p: &mut Play) -> PlayResult {
+    p.click("Start 25 min")?;
+    p.click("Stop")?;
+    p.expect("Ready to focus").to_exist()?;
+    p.expect("Today: 0").to_exist()
 }
 
 #[play(about)]

@@ -31,18 +31,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_icon_is_drawn_in_ink_and_paper() {
-        let Swatch { ink, paper, .. } = Swatch::default();
+    fn the_icon_is_drawn_in_ink_paper_and_amber() {
+        let Swatch {
+            ink, paper, amber, ..
+        } = Swatch::default();
         let icon = include_str!("../../../../assets/icon.svg");
-        let colours: Vec<&str> = icon
-            .split("fill=\"#")
-            .skip(1)
-            .map(|rest| &rest[..6])
-            .collect();
+        let colours: Vec<&str> = icon.split("=\"#").skip(1).map(|rest| &rest[..6]).collect();
         assert_ne!(colours.len(), 0, "the icon names no colour");
         for written in colours {
             let colour = Colour::rgb(u32::from_str_radix(written, 16).unwrap());
-            assert!([ink, paper].contains(&colour), "#{written} is neither");
+            assert!(
+                [ink, paper, amber].contains(&colour),
+                "#{written} is none of them"
+            );
         }
     }
 }

@@ -43,12 +43,21 @@ private val FRAME = 50.milliseconds
 /** A text field's cursor blinks for ever, so waiting for stillness has to end somewhere. */
 private const val FRAMES_AT_MOST = 20
 
+/** So many that the history is longer than any of the screens. */
+private const val PAST_DAYS = 20
+
 /** What WCAG asks for between a control's states. */
 private const val VISIBLE_CONTRAST = 3f
 
 /** The whole app on a device's screen, drawn into memory. */
 internal class Stage(device: Device, screen: Screen, appearance: Appearance) : AutoCloseable {
-    private val state = AppState(MemorySettingsStore())
+    private val platform = PretendPlatform()
+    private val state =
+        AppState(
+            settings = MemoryStore(),
+            timer = sessionsBefore(platform.now(), PAST_DAYS),
+            platform = platform,
+        )
     private lateinit var focus: FocusManager
     private var now = Duration.ZERO
     private val scene =

@@ -23,10 +23,14 @@ lower = "{}.value"
 
 # The rest are in `Types.kt`, in the shared module.
 
-[custom_types.TimerId]
-lift = "TimerId({})"
-lower = "{}.number"
+[custom_types.UtcOffset]
+lift = "UtcOffset({})"
+lower = "{}.seconds"
 
 [custom_types.GlyphName]
 lift = "GlyphName({})"
+lower = "{}.text"
+
+[custom_types.ScreenLink]
+lift = "ScreenLink({})"
 lower = "{}.text"

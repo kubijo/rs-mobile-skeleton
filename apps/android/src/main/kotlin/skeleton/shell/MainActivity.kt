@@ -1,50 +1,30 @@
 package skeleton.shell
 
-import android.app.Application
-import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
-import androidx.lifecycle.AndroidViewModel
+import skeleton.core.FocusEvent
 import skeleton.ui.App
-import skeleton.ui.AppState
 import skeleton.ui.Look
-import skeleton.ui.SettingsStore
-
-private class AndroidSettingsStore(context: Context) : SettingsStore {
-    private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-
-    override fun load(): String? = preferences.getString(KEY, null)
-
-    override fun save(text: String) = preferences.edit().putString(KEY, text).apply()
-
-    private companion object {
-        const val KEY = "settings"
-    }
-}
-
-/** Turning the phone makes a new activity, and this hands it the same state. */
-class AppHolder(application: Application) : AndroidViewModel(application) {
-    val state = AppState(AndroidSettingsStore(application))
-
-    override fun onCleared() {
-        super.onCleared()
-        state.close()
-    }
-}
 
 /** Shows the shared view, which needs an activity for the system's bars. */
 class MainActivity : ComponentActivity() {
-    private val holder: AppHolder by viewModels()
+    private val state
+        get() = (application as ShellApplication).state
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App(holder.state, ::colourBars) }
+        setContent { App(state, ::colourBars) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // "Today" may be another day than when this was last in sight.
+        state.timer.send(FocusEvent.Resumed)
     }
 
     /** The view draws under the system's bars, so the clock and the buttons have to contrast. */
