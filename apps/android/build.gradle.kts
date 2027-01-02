@@ -79,4 +79,6 @@ dependencies {
     implementation(project(":ui"))
     implementation(libs.activity.compose)
     implementation(libs.core.ktx)
+    implementation(libs.coroutines.core)
+    implementation(libs.glance.appwidget)
 }

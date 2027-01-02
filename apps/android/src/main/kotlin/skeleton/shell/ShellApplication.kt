@@ -8,12 +8,14 @@ import skeleton.ui.TextStore
 
 /** Holds the one state that everything in the process shares, with or without an activity. */
 class ShellApplication : Application() {
-    internal val platform by lazy { AndroidTimerPlatform(this) }
+    private val timer by lazy { PreferencesStore(this, "timer") }
+
+    internal val platform by lazy { AndroidTimerPlatform(this, timer) }
 
     val state: AppState by lazy {
         AppState(
             settings = PreferencesStore(this, "settings"),
-            timer = PreferencesStore(this, "timer"),
+            timer = timer,
             platform = platform,
         )
     }

@@ -8,6 +8,7 @@ kotlin = "2.4.0"
 compose = "1.13.0"
 activity-compose = "1.11.0"
 core-ktx = "1.19.0"
+glance = "1.2.0"
 coroutines = "1.11.0"
 # The same version as the binding generator in `flake.nix`.
 oxikt = "1.5.0"
@@ -20,6 +21,7 @@ jna = "5.19.1"
 [libraries]
 activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity-compose" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
+glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 compose-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "compose" }
 compose-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "compose" }
 compose-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "compose" }

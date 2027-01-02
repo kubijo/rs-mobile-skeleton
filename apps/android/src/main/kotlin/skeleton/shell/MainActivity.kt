@@ -10,6 +10,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import skeleton.core.FocusEvent
 import skeleton.core.ScreenLink
 import skeleton.ui.App
@@ -33,8 +35,16 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             follow(intent)
             publishShortcuts()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                lifecycleScope.launch { publishWidgetPreview() }
+            }
         }
-        setContent { App(app.state, ::colourBars) }
+        setContent {
+            App(app.state) { look ->
+                colourBars(look)
+                app.platform.refresh()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
