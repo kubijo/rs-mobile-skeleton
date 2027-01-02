@@ -245,11 +245,6 @@ def advice(errors: Sequence[str], app_id: str, team: Team) -> list[str]:
             f'Apple would not register {app_id} to your team: change app.id in app.toml to one of your own.'
         ),
         r'developer mode': 'Developer Mode is off on the device: Settings > Privacy & Security > Developer Mode.',
-        # And not a file's name, which ends in `.entitlements`.
-        r'entitlement\b': (
-            'The team may not sign an entitlement the app asks for. With ios.card_emulation set in\n'
-            'app.toml that is the card emulation one, which Apple grants on application; unset it.'
-        ),
         r'maximum (number of|app id limit)': (
             'A free team may register only a few apps and devices a week; wait, or use another identifier.'
         ),

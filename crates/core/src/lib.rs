@@ -7,15 +7,12 @@
 //! Nothing here does I/O, so `cargo test` reaches all of it.
 
 mod colour;
-mod lab;
 mod machine;
 mod settings;
 mod shell;
 mod theme;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-use lab_protocol::{Uuid, ble, ranging};
 
 pub use colour::{Colour, Contrast, Opacity, Share};
 pub use settings::{
@@ -25,10 +22,6 @@ pub use settings::{
 pub use shell::{BarStyle, GlyphName, Length, Screen, ShellMachine, TabItem, TextSize, bar_style};
 pub use theme::{BarColours, Theme, theme};
 
-pub use lab::{
-    Acceleration, Attempt, FiraSession, LabEffect, LabEvent, LabMachine, LabStep, LabView, Link,
-    Radio, Ranger, Ranging, ReaderId, ReaderView, RotationRate, Trend, Trigger,
-};
 pub use machine::{Effect, Event, LockState, Machine, RELOCK_AFTER, Step, TimerId, ViewState};
 
 uniffi::setup_scaffolding!();
@@ -160,68 +153,6 @@ impl Preferences {
 impl Preferences {
     fn machine(&self) -> MutexGuard<'_, SettingsMachine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// The wireless lab. Safe to call from any thread,
-/// as a platform's radios may report on one of their own.
-#[derive(Debug, Default, uniffi::Object)]
-pub struct Lab {
-    machine: Mutex<LabMachine>,
-}
-
-#[uniffi::export]
-impl Lab {
-    #[uniffi::constructor]
-    #[must_use]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    #[must_use]
-    pub fn view(&self) -> LabView {
-        self.machine().view()
-    }
-
-    pub fn handle(&self, event: LabEvent) -> LabStep {
-        self.machine().handle(event)
-    }
-}
-
-impl Lab {
-    fn machine(&self) -> MutexGuard<'_, LabMachine> {
-        self.machine.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// The lab's Bluetooth services and their characteristics,
-/// for a platform's radio code.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LabIdentifiers {
-    pub service: Uuid,
-    pub challenge: Uuid,
-    pub response: Uuid,
-    pub verdict: Uuid,
-    /// A reader may not have this characteristic.
-    pub signal: Uuid,
-    /// A reader may not have this service.
-    pub ranging_service: Uuid,
-    pub ranging_write: Uuid,
-    pub ranging_notify: Uuid,
-}
-
-#[uniffi::export]
-#[must_use]
-pub fn lab_identifiers() -> LabIdentifiers {
-    LabIdentifiers {
-        service: ble::SERVICE,
-        challenge: ble::CHALLENGE,
-        response: ble::RESPONSE,
-        verdict: ble::VERDICT,
-        signal: ble::SIGNAL,
-        ranging_service: ranging::SERVICE,
-        ranging_write: ranging::WRITE,
-        ranging_notify: ranging::NOTIFY,
     }
 }
 

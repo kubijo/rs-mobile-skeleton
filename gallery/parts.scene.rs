@@ -4,11 +4,11 @@ use crate::globals::Globals;
 
 scene_meta! { title: "Parts" }
 
-const SCREENS: [&str; 3] = ["KEY", "LAB", "ABOUT"];
+const SCREENS: [&str; 2] = ["KEY", "ABOUT"];
 
 #[scene]
 fn toggle(ctx: &mut SceneCtx, ui: &mut Ui, globals: &Globals) {
-    let label = ctx.text("label", "Scan for readers").get();
+    let label = ctx.text("label", "Tell me when it ends").get();
     let on = ctx.toggle("on", false);
     let enabled = ctx.toggle("enabled", true).get();
     let args = args! {

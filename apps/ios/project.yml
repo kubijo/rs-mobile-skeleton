@@ -39,13 +39,6 @@ targets:
         INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: true
         # Compose draws with Skia, which is C++.
         OTHER_LDFLAGS: -lc++
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The wireless lab scans for test readers and connects to them.
-        INFOPLIST_KEY_NSMotionUsageDescription: The wireless lab shows how the phone is moving.
-        INFOPLIST_KEY_NSNearbyInteractionUsageDescription: The wireless lab measures the distance to test readers.
-        # Resolves to one of the two that follow, as `app.toml` says.
-        CODE_SIGN_ENTITLEMENTS: $(ENTITLEMENTS_$(IOS_CARD_EMULATION))
-        ENTITLEMENTS_true: CardEmulation.entitlements
-        ENTITLEMENTS_false: ""
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UILaunchScreen_Generation: true
 # Otherwise it only exists once Xcode has opened the project.

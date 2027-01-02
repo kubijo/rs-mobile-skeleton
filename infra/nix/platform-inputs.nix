@@ -77,8 +77,8 @@ let
     cp ${rust.config}/app.properties $out/
   '';
 
-  # `jniLibs/CPU/libskeleton_core.so`, and `res/`
-  # with the icon and the card service's description.
+  # `jniLibs/CPU/libskeleton_core.so`,
+  # and the icon in `res/`.
   forAndroid = pkgs.runCommand "skeleton-android-inputs" { nativeBuildInputs = [ pkgs.resvg ]; } (
     concatStrings (
       mapAttrsToList (abi: target: ''
@@ -96,11 +96,6 @@ let
         ''
       ) androidIconSizes
     )
-    + ''
-      application=$(sed -n 's/^application=//p' ${rust.labIdentifiers})
-      mkdir -p $out/res/xml
-      sed "s/@APPLICATION@/$application/" ${../../apps/android/lab-card.xml} > $out/res/xml/lab_card.xml
-    ''
   );
 
   # The core as a static library per target, `kotlin/`
@@ -128,8 +123,6 @@ let
     )
     + ''
       cp ${rust.config}/App.xcconfig $out/
-      chmod u+w $out/App.xcconfig
-      echo "LAB_APPLICATION = $(sed -n 's/^application=//p' ${rust.labIdentifiers})" >> $out/App.xcconfig
       resvg --width 1024 --height 1024 ${icon} $out/icon.png
     ''
   );

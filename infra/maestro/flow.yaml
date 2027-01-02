@@ -16,8 +16,6 @@ appId: ${APP_ID}
     clearState: true
 - startRecording: recording
 
-- assertVisible: Wireless lab
-- tapOn: Key
 - assertVisible: Locked
 - assertVisible: "Unlocks: 0"
 - takeScreenshot: 1-key-locked
@@ -55,15 +53,8 @@ appId: ${APP_ID}
 
 # The setting survives a restart.
 - launchApp
-- assertVisible: Wireless lab
-- tapOn: Key
 - assertVisible: Locked
 - waitForAnimationToEnd
 - takeScreenshot: 5-key-dark
 - tapOn: About
 - assertVisible: "Appearance: Dark"
-
-- tapOn: Lab
-- assertVisible: Wireless lab
-- waitForAnimationToEnd
-- takeScreenshot: 6-lab-dark

@@ -25,12 +25,8 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.impl.use
 import skeleton.core.Appearance
-import skeleton.core.LabEvent
-import skeleton.core.Radio
-import skeleton.core.ReaderId
 import skeleton.core.Screen
 import skeleton.core.SettingsEvent
-import skeleton.core.SignalStrength
 
 /** The sizes of some real screens. */
 internal enum class Device(val width: Dp, val height: Dp) {
@@ -51,13 +47,8 @@ private const val FRAMES_AT_MOST = 20
 private const val VISIBLE_CONTRAST = 3f
 
 /** The whole app on a device's screen, drawn into memory. */
-internal class Stage(
-    device: Device,
-    screen: Screen,
-    appearance: Appearance,
-    bluetooth: Radio = Radio.ON,
-) : AutoCloseable {
-    private val state = AppState(NotedPlatform(bluetooth), MemorySettingsStore())
+internal class Stage(device: Device, screen: Screen, appearance: Appearance) : AutoCloseable {
+    private val state = AppState(MemorySettingsStore())
     private lateinit var focus: FocusManager
     private var now = Duration.ZERO
     private val scene =
@@ -68,9 +59,6 @@ internal class Stage(
     init {
         state.shell.select(screen)
         state.settings.send(SettingsEvent.AppearanceChosen(appearance))
-        state.lab.refreshRadios()
-        state.lab.send(LabEvent.ScanSwitched(true))
-        state.lab.send(LabEvent.ReaderSeen(ReaderId("AA:BB"), "Door", null, SignalStrength(-60)))
         scene.setContent {
             focus = LocalFocusManager.current
             App(state)
@@ -103,14 +91,6 @@ internal class Stage(
 
     private fun nodes(): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.withDescendants() }
-
-    fun canSwitch(label: String): Boolean {
-        val switch =
-            nodes().single {
-                SemanticsProperties.ToggleableState in it.config && it.words() == label
-            }
-        return SemanticsProperties.Disabled !in switch.config
-    }
 
     /** Goes by height only, as Compose reports every text as too wide. */
     fun cutOff(): List<SemanticsNode> =

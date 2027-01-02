@@ -2,14 +2,10 @@
 
 A template for mobile apps: one Rust core with the state and logic, and one view written once in Kotlin with
 [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/), shown by Android and iOS. Each platform adds
-only what cannot be shared, its radios and sensors.
-
-Its larger example is a [wireless lab](docs/wireless-lab.md), for trying Bluetooth, NFC and ultra-wideband between a
-phone and a door reader.
+only what cannot be shared.
 
 CI builds both apps, walks each on an emulator or a simulator, and draws every screen on the desktop. The Android app
-has also run on a television, a tablet and a phone, and the iOS app on an iPad, but not on an iPhone. The lab's
-Bluetooth works on the phone and both tablets, and its NFC on the phone. Its ultra-wideband has never been tried.
+has also run on a television, a tablet and a phone, and the iOS app on an iPad, but not on an iPhone.
 
 ## How it fits together
 
@@ -20,13 +16,11 @@ Bluetooth works on the phone and both tablets, and its NFC on the phone. Its ult
   - **Settings** are typed and versioned here. A platform's `SettingsStore` only keeps their text.
   - **Colours** start in `Swatch`, the only place that writes one as a number. `Theme` names each by its purpose, in
     light and in dark, and the view takes them from `LocalTheme`.
-- **`apps/ui`** is every screen, for Android, iOS and the desktop JVM. `LabPlatform` is the one interface a platform
+- **`apps/ui`** is every screen, for Android, iOS and the desktop JVM. `SettingsStore` is the one interface a platform
   implements. The layout goes by the view's width alone (`AppLayout.kt`), and every control shows the focus
   (`Focus.kt`), so a television and its remote control work too.
-- **`apps/android`** and **`apps/ios`** show that view and implement `LabPlatform`. The iOS half is in Swift, because
-  Apple's card emulation has no form Kotlin can call. Its Xcode project is generated from `apps/ios/project.yml`, and a
-  setting changed in Xcode is lost.
-- **`firmware/`** is what the lab's boards run.
+- **`apps/android`** and **`apps/ios`** show that view. The Xcode project is generated from `apps/ios/project.yml`, and
+  a setting changed in Xcode is lost.
 - **`flake.nix`** wires together `infra/nix/`, one file per concern. It builds the core for each platform with
   [crane](https://crane.dev) and its Kotlin bindings with [OxiKT](https://oxikt.dev), and hands Gradle and Xcode the
   results.

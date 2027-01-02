@@ -38,27 +38,6 @@ jobs:
       - run: nix develop .#lean --command just dev::bindings
       # The iOS core needs nothing of Apple's, and this runs on every pull request.
       - run: nix develop .#lean --command just ios::inputs
-  bridge:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix
-        with:
-          cachix-name: ${{ vars.CACHIX_CACHE }}
-          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix build .#lab-harness
-      - run: nix develop .#flipper --command just lab::build-flipper
-      - uses: actions/upload-artifact@v7
-        with:
-          name: lab-bridge
-          path: .tmp/lab-bridge/*.fap
-          if-no-files-found: error
-      - run: nix develop .#lean --command just lab::build-stella
-      - uses: actions/upload-artifact@v7
-        with:
-          name: stella-bridge
-          path: .tmp/stella-bridge/*
-          if-no-files-found: error
   android:
     runs-on: ubuntu-latest
     # For posting the recorded walk to the pull request.

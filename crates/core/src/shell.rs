@@ -10,20 +10,18 @@ use std::ops::Add;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Screen {
     /// The lock.
-    Key,
     #[default]
-    Lab,
+    Key,
     About,
 }
 
 impl Screen {
     /// In the order the bar shows them.
-    pub const ALL: [Self; 3] = [Self::Key, Self::Lab, Self::About];
+    pub const ALL: [Self; 2] = [Self::Key, Self::About];
 
     fn title(self) -> &'static str {
         match self {
             Self::Key => "Key",
-            Self::Lab => "Lab",
             Self::About => "About",
         }
     }
@@ -31,7 +29,6 @@ impl Screen {
     fn icon(self) -> GlyphName {
         let name = match self {
             Self::Key => "key",
-            Self::Lab => "lab",
             Self::About => "about",
         };
         GlyphName(name.to_owned())
@@ -162,11 +159,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_starts_on_the_lab() {
+    fn it_starts_on_the_lock() {
         let shell = ShellMachine::default();
-        assert_eq!(shell.selected(), Screen::Lab);
+        assert_eq!(shell.selected(), Screen::Key);
         let selected: Vec<bool> = shell.tabs().iter().map(|tab| tab.selected).collect();
-        assert_eq!(selected, [false, true, false]);
+        assert_eq!(selected, [true, false]);
     }
 
     #[test]
@@ -175,8 +172,8 @@ mod tests {
         shell.select(Screen::About);
         let tabs = shell.tabs();
         assert_eq!(tabs.iter().filter(|tab| tab.selected).count(), 1);
-        assert_eq!(tabs[2].title, "About");
-        assert!(tabs[2].selected);
+        assert_eq!(tabs[1].title, "About");
+        assert!(tabs[1].selected);
     }
 
     #[test]

@@ -14,7 +14,7 @@ struct ShellApp: App {
 
 private struct SharedView: UIViewControllerRepresentable {
     func makeUIViewController(context _: Context) -> UIViewController {
-        IosAppKt.MainViewController(radios: Radios())
+        IosAppKt.MainViewController()
     }
 
     func updateUIViewController(_: UIViewController, context _: Context) {}

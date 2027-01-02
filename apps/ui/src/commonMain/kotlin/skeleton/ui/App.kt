@@ -30,7 +30,6 @@ import skeleton.core.LockState
 import skeleton.core.Screen
 import skeleton.core.SettingsEvent
 import skeleton.core.appInfo
-import skeleton.core.labIdentifiers
 import skeleton.core.theme
 
 /** The whole app, as one view. [onLook] is told how it looks each time that changes. */
@@ -67,7 +66,6 @@ private fun Frame(state: AppState, layout: AppLayout) {
             Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(edges))) {
                 when (shell.selected) {
                     Screen.KEY -> KeyScreen(state.key, layout)
-                    Screen.LAB -> LabScreen(state.lab, layout)
                     Screen.ABOUT -> AboutScreen(state.settings, layout)
                 }
             }
@@ -135,7 +133,6 @@ private fun LockControl(model: KeyModel, modifier: Modifier = Modifier) {
 @Composable
 fun AboutScreen(settings: SettingsModel, layout: AppLayout) {
     val info = remember { appInfo() }
-    val identifiers = remember { labIdentifiers() }
     val appearance = settings.settings.appearance
 
     Halves(
@@ -145,9 +142,6 @@ fun AboutScreen(settings: SettingsModel, layout: AppLayout) {
             Section(info.name) {
                 Text(info.id)
                 Text("Version ${info.version} (${info.build})")
-            }
-            Section("Wireless lab service") {
-                Text(identifiers.service.toString(), style = MaterialTheme.typography.bodySmall)
             }
         },
         second = {

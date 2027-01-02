@@ -10,8 +10,8 @@ import skeleton.core.Appearance
 private var shared: AppState? = null
 
 @Suppress("FunctionName") // Named as iOS names what makes a view controller.
-fun MainViewController(radios: IosRadios): UIViewController {
-    val state = shared ?: AppState(IosLabPlatform(radios), IosSettingsStore()).also { shared = it }
+fun MainViewController(): UIViewController {
+    val state = shared ?: AppState(IosSettingsStore()).also { shared = it }
     lateinit var controller: UIViewController
     controller =
         ComposeUIViewController(

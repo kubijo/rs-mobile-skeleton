@@ -79,7 +79,4 @@ dependencies {
     implementation(project(":ui"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel)
-    // Ranging, and the coroutines its results arrive on.
-    implementation(libs.core.uwb)
-    implementation(libs.coroutines.core)
 }

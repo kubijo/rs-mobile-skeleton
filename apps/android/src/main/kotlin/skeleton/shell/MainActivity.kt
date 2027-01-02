@@ -8,11 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.AndroidViewModel
-import skeleton.shell.lab.AndroidLabPlatform
-import skeleton.shell.lab.LabHub
 import skeleton.ui.App
 import skeleton.ui.AppState
 import skeleton.ui.Look
@@ -32,41 +29,21 @@ private class AndroidSettingsStore(context: Context) : SettingsStore {
 
 /** Turning the phone makes a new activity, and this hands it the same state. */
 class AppHolder(application: Application) : AndroidViewModel(application) {
-    val platform = AndroidLabPlatform(application)
-    val state = AppState(platform, AndroidSettingsStore(application), LabHub.lab)
-
-    init {
-        // The holder before this one may still be waiting to be cleared.
-        // Its radios have no more say in the lab.
-        LabHub.platform?.report = {}
-        LabHub.platform = platform
-        LabHub.screen = state.lab::show
-    }
+    val state = AppState(AndroidSettingsStore(application))
 
     override fun onCleared() {
         super.onCleared()
-        if (LabHub.platform === platform) {
-            LabHub.platform = null
-            LabHub.screen = null
-        }
         state.close()
     }
 }
 
-/** Shows the shared view, which needs an activity for permissions and for the system's bars. */
+/** Shows the shared view, which needs an activity for the system's bars. */
 class MainActivity : ComponentActivity() {
     private val holder: AppHolder by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val ask =
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-                holder.platform.permissionsAnswered()
-            }
-        holder.platform.askForPermissions = { ask.launch(it.toTypedArray()) }
-
         setContent { App(holder.state, ::colourBars) }
     }
 
@@ -78,23 +55,5 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = if (look.darkTop) overDark else overLight,
             navigationBarStyle = if (look.darkBottom) overDark else overLight,
         )
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // Permissions can also be granted in
-        // the system's settings, which tell nobody.
-        holder.platform.permissionsAnswered()
-        holder.platform.cardPreference.onResume(this)
-    }
-
-    override fun onPause() {
-        holder.platform.cardPreference.onPause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        holder.platform.askForPermissions = null
-        super.onDestroy()
     }
 }
